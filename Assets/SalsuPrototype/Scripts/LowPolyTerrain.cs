@@ -1,0 +1,107 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SalsuPrototype
+{
+    // 강이 가로지르는 로우폴리 지형을 코드로 만든다.
+    // 삼각형마다 정점을 따로 둬서(flat shading) 면이 각지게 보인다.
+    // Height()는 유닛 배치, 나무 배치에도 그대로 쓰는 공용 높이 함수.
+    [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
+    public class LowPolyTerrain : MonoBehaviour
+    {
+        public const float SizeX = 26f;
+        public const float SizeZ = 18f;
+        public const int SegX = 52;
+        public const int SegZ = 36;
+
+        public const float RiverHalfWidth = 1.7f;
+        public const float RiverDepth = 0.85f;
+
+        // 강 중심선(z) — x에 따라 완만하게 굽이친다.
+        public static float RiverCenter(float x) => 0.7f * Mathf.Sin(x * 0.3f);
+
+        static float Hash(float x, float z)
+        {
+            float s = Mathf.Sin(x * 12.9898f + z * 78.233f) * 43758.5453f;
+            return s - Mathf.Floor(s);
+        }
+
+        public static float Height(float x, float z)
+        {
+            float y = Mathf.Sin(x * 0.9f) * Mathf.Cos(z * 0.8f) * 0.15f + (Hash(x, z) - 0.5f) * 0.12f;
+            float d = Mathf.Abs(z - RiverCenter(x));
+            if (d < RiverHalfWidth)
+            {
+                float k = 1f - d / RiverHalfWidth;
+                y -= RiverDepth * k * k * (3f - 2f * k);
+            }
+            if (z < -4.5f) y += (-4.5f - z) * 0.45f;
+            if (z > 6f) y += (z - 6f) * 0.2f;
+            return y;
+        }
+
+        void Awake() => Build();
+
+        public void Build()
+        {
+            var verts = new List<Vector3>();
+            var sand = new List<int>();
+            var grassA = new List<int>();
+            var grassB = new List<int>();
+            var rock = new List<int>();
+
+            float dx = SizeX / SegX, dz = SizeZ / SegZ;
+            float x0 = -SizeX * 0.5f, z0 = -SizeZ * 0.5f;
+
+            for (int i = 0; i < SegX; i++)
+            for (int j = 0; j < SegZ; j++)
+            {
+                var p00 = P(x0 + i * dx, z0 + j * dz);
+                var p10 = P(x0 + (i + 1) * dx, z0 + j * dz);
+                var p01 = P(x0 + i * dx, z0 + (j + 1) * dz);
+                var p11 = P(x0 + (i + 1) * dx, z0 + (j + 1) * dz);
+                AddTri(verts, p00, p01, p11, sand, grassA, grassB, rock);
+                AddTri(verts, p00, p11, p10, sand, grassA, grassB, rock);
+            }
+
+            var mesh = new Mesh { name = "SalsuTerrain" };
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.subMeshCount = 4;
+            mesh.SetTriangles(sand, 0);
+            mesh.SetTriangles(grassA, 1);
+            mesh.SetTriangles(grassB, 2);
+            mesh.SetTriangles(rock, 3);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GetComponent<MeshFilter>().sharedMesh = mesh;
+            GetComponent<MeshCollider>().sharedMesh = mesh;
+            var mr = GetComponent<MeshRenderer>();
+            mr.sharedMaterials = new[]
+            {
+                LowPolyMaterials.Get(0xCDBB86),
+                LowPolyMaterials.Get(0x86B84E),
+                LowPolyMaterials.Get(0x79AD45),
+                LowPolyMaterials.Get(0x9C9C88),
+            };
+            mr.receiveShadows = true;
+        }
+
+        static Vector3 P(float x, float z) => new Vector3(x, Height(x, z), z);
+
+        static void AddTri(List<Vector3> v, Vector3 a, Vector3 b, Vector3 c,
+            List<int> sand, List<int> grassA, List<int> grassB, List<int> rock)
+        {
+            int start = v.Count;
+            v.Add(a); v.Add(b); v.Add(c);
+            float avgY = (a.y + b.y + c.y) / 3f;
+            Vector3 mid = (a + b + c) / 3f;
+            List<int> target;
+            if (avgY < -0.2f) target = sand;
+            else if (avgY > 1f) target = rock;
+            else target = Hash(mid.x * 3f, mid.z * 3f) > 0.5f ? grassA : grassB;
+            target.Add(start); target.Add(start + 1); target.Add(start + 2);
+        }
+    }
+}

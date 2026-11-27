@@ -1,0 +1,95 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace SalsuPrototype
+{
+    // RTS식 카메라.
+    // - 오른쪽 마우스 드래그: 회전 / 휠: 확대·축소 / WASD·방향키: 이동 / 화면 가장자리: 이동(옵션)
+    // Input System 패키지와 기존 Input Manager 둘 다 지원한다.
+    [RequireComponent(typeof(Camera))]
+    public class RtsCamera : MonoBehaviour
+    {
+        // 초기 시점: 적 진영, 둑, 아군 강가, 숲 복병(x≈8, z≈6)이 모두 아래 HUD 위로 보이도록 맞춘 값 (1600×900 기준 확인)
+        public Vector3 pivot = new Vector3(0.5f, -0.3f, 2.6f);
+        public float yaw = 5f;
+        public float pitch = 60f;
+        public float distance = 18.5f;
+
+        public float minDistance = 6f, maxDistance = 26f;
+        public float minPitch = 25f, maxPitch = 80f;
+        public float rotateSpeed = 0.25f;
+        public float zoomSpeed = 1.2f;
+        public float panSpeed = 8f;
+        public bool edgeScroll = false;
+        public float edgeSize = 12f;
+        public Vector2 panLimit = new Vector2(11f, 7f);
+
+        void LateUpdate()
+        {
+            Vector2 mouseDelta = Vector2.zero, mousePos = Vector2.zero, move = Vector2.zero;
+            float scroll = 0f;
+            bool rotating = false;
+
+#if ENABLE_INPUT_SYSTEM
+            var mouse = Mouse.current;
+            var kb = Keyboard.current;
+            if (mouse != null)
+            {
+                rotating = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+                mouseDelta = mouse.delta.ReadValue();
+                mousePos = mouse.position.ReadValue();
+                scroll = mouse.scroll.ReadValue().y;
+                // Input System 1.8+ 기본값(UniformAcrossAllPlatforms)은 휠 한 칸을 ±1로 준다.
+                // 플랫폼 원래 범위(Windows는 한 칸에 ±120)를 쓰는 설정이면 한 칸 = 1로 맞춘다.
+                if (InputSystem.settings.scrollDeltaBehavior == InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange)
+                    scroll /= 120f;
+            }
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1;
+            }
+#else
+            rotating = Input.GetMouseButton(1) || Input.GetMouseButton(2);
+            mouseDelta = new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 10f;
+            mousePos = Input.mousePosition;
+            scroll = Input.mouseScrollDelta.y;
+            move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+#endif
+
+            if (rotating)
+            {
+                yaw += mouseDelta.x * rotateSpeed;
+                pitch = Mathf.Clamp(pitch - mouseDelta.y * rotateSpeed, minPitch, maxPitch);
+            }
+
+            distance = Mathf.Clamp(distance - scroll * zoomSpeed, minDistance, maxDistance);
+
+            if (edgeScroll && !rotating)
+            {
+                if (mousePos.x < edgeSize) move.x -= 1;
+                if (mousePos.x > Screen.width - edgeSize) move.x += 1;
+                if (mousePos.y < edgeSize) move.y -= 1;
+                if (mousePos.y > Screen.height - edgeSize) move.y += 1;
+            }
+
+            if (move.sqrMagnitude > 0f)
+            {
+                var rot = Quaternion.Euler(0f, yaw, 0f);
+                var forward = rot * Vector3.back;
+                var right = rot * Vector3.left;
+                pivot += (right * move.x + forward * move.y) * panSpeed * Time.deltaTime * (distance / 16f);
+                pivot.x = Mathf.Clamp(pivot.x, -panLimit.x, panLimit.x);
+                pivot.z = Mathf.Clamp(pivot.z, -panLimit.y, panLimit.y);
+            }
+
+            var orbit = Quaternion.Euler(pitch, yaw + 180f, 0f);
+            transform.position = pivot + orbit * new Vector3(0f, 0f, -distance);
+            transform.LookAt(pivot);
+        }
+    }
+}
