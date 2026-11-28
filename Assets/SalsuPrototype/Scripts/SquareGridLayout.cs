@@ -3,89 +3,64 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    public enum CellZone { None, Bank, Forest, DamSlot }
-
-    // 지형 위에 1m 격자를 깔고, 칸마다 배치 가능 구역을 정한다.
-    // - Bank: 아군 강가(평평하고 강에서 충분히 떨어진 곳)
-    // - Forest: 숲 속. 여기 둔 창병은 복병이 된다
-    // - DamSlot: 상류의 둑 자리(1칸)
-    // 준비 단계에서만 반투명 격자와 마우스 아래 칸 강조를 보여 준다.
-    public class PlacementGrid : MonoBehaviour
+    // 배치 방식 ①: 정사각 격자. 지형 위에 1m 격자를 깔고 칸 하나에 한 부대(또는 둑)를 놓는다.
+    // 칸마다 구역(PlacementZoneMap)을 미리 정해 두고, 준비 단계에서만 반투명 칸과 마우스 아래 칸 강조를 보여 준다.
+    public class SquareGridLayout : PlacementLayout
     {
         public float cellSize = 1f;
         public Vector2 origin = new Vector2(-13f, -9f);
         public int cols = 26;
         public int rows = 18;
 
-        [Header("구역 규칙")]
-        public float bankMinZ = 2.0f;
-        public float bankMaxZ = 7.5f;
-        public float minRiverDistance = 2.0f;
-        public float maxHeight = 1.0f;
-        public float maxSlope = 0.35f;
-
         CellZone[,] zones;
-        Vector2Int damCell;
         GameObject overlay;
         Transform hover;
         MeshRenderer hoverRenderer;
         Material hoverOk, hoverBad;
 
-        public Vector2Int DamCell => damCell;
+        public override string DisplayName => "정사각 격자";
 
-        public void Build(float damX)
+        protected override void OnBuild()
         {
             zones = new CellZone[cols, rows];
-            damCell = WorldToCell(new Vector3(damX, 0f, LowPolyTerrain.RiverCenter(damX)));
-
+            var damCell = WorldToCell(Zones.DamPoint);
             for (int i = 0; i < cols; i++)
             for (int j = 0; j < rows; j++)
-                zones[i, j] = Classify(new Vector2Int(i, j));
+            {
+                var c = new Vector2Int(i, j);
+                zones[i, j] = Zones.Classify(CellCenterFlat(c), Corners(c), c == damCell);
+            }
 
             BuildOverlay();
             BuildHover();
         }
 
-        CellZone Classify(Vector2Int c)
+        // ---------- 자리 ----------
+
+        public override bool TrySnap(Vector3 worldPoint, out PlacementSlot slot)
         {
-            if (c == damCell) return CellZone.DamSlot;
-
-            var center = CellCenterFlat(c);
-            float minH = float.MaxValue, maxH = float.MinValue;
-            foreach (var p in Corners(c))
-            {
-                float h = LowPolyTerrain.Height(p.x, p.z);
-                minH = Mathf.Min(minH, h);
-                maxH = Mathf.Max(maxH, h);
-            }
-
-            bool onOurBank = center.z > bankMinZ && center.z < bankMaxZ && Mathf.Abs(center.x) < 12f;
-            bool farFromRiver = Mathf.Abs(center.z - LowPolyTerrain.RiverCenter(center.x)) > minRiverDistance;
-            bool flat = maxH < maxHeight && (maxH - minH) < maxSlope;
-            if (!(onOurBank && farFromRiver && flat)) return CellZone.None;
-
-            bool forest = (center.x > 4.5f && center.z > 3.8f) || (center.x < -6.5f && center.z > 3.3f);
-            return forest ? CellZone.Forest : CellZone.Bank;
+            var c = WorldToCell(worldPoint);
+            slot = default;
+            if (!InBounds(c)) return false;
+            var p = CellCenterFlat(c);
+            p.y = LowPolyTerrain.Height(p.x, p.z);
+            slot = new PlacementSlot { position = p, yaw = DefaultYaw, zone = zones[c.x, c.y], key = c };
+            return true;
         }
+
+        public override bool Overlaps(PlacementSlot a, PlacementSlot b) => a.key == b.key;
+
+        public override bool Hit(PlacementSlot placed, Vector3 worldPoint) => WorldToCell(worldPoint) == placed.key;
 
         // ---------- 좌표 변환 ----------
 
-        public Vector2Int WorldToCell(Vector3 w) =>
+        Vector2Int WorldToCell(Vector3 w) =>
             new Vector2Int(Mathf.FloorToInt((w.x - origin.x) / cellSize), Mathf.FloorToInt((w.z - origin.y) / cellSize));
 
-        public bool InBounds(Vector2Int c) => c.x >= 0 && c.y >= 0 && c.x < cols && c.y < rows;
-
-        public CellZone Zone(Vector2Int c) => InBounds(c) ? zones[c.x, c.y] : CellZone.None;
+        bool InBounds(Vector2Int c) => c.x >= 0 && c.y >= 0 && c.x < cols && c.y < rows;
 
         Vector3 CellCenterFlat(Vector2Int c) =>
             new Vector3(origin.x + (c.x + 0.5f) * cellSize, 0f, origin.y + (c.y + 0.5f) * cellSize);
-
-        public Vector3 CellCenter(Vector2Int c)
-        {
-            var p = CellCenterFlat(c);
-            p.y = LowPolyTerrain.Height(p.x, p.z);
-            return p;
-        }
 
         IEnumerable<Vector3> Corners(Vector2Int c)
         {
@@ -107,14 +82,6 @@ namespace SalsuPrototype
             for (int a = 0; a <= n; a++)
             for (int b = 0; b <= n; b++)
                 yield return new Vector3(x0 + a * step, 0, z0 + b * step);
-        }
-
-        // 칸 위에 덮을 높이. 둑 자리는 물 위로 보이도록 최소 높이를 둔다.
-        float DrapeY(float x, float z, CellZone zone)
-        {
-            float h = LowPolyTerrain.Height(x, z);
-            if (zone == CellZone.DamSlot) h = Mathf.Max(h, -0.15f);
-            return h + 0.05f;
         }
 
         // ---------- 시각화 ----------
@@ -153,7 +120,7 @@ namespace SalsuPrototype
                 }
             }
 
-            var mesh = new Mesh { name = "PlacementGridOverlay" };
+            var mesh = new Mesh { name = "SquareGridOverlay" };
             mesh.SetVertices(verts);
             mesh.subMeshCount = 3;
             for (int k = 0; k < 3; k++) mesh.SetTriangles(subs[k], k);
@@ -190,16 +157,16 @@ namespace SalsuPrototype
             go.SetActive(false);
         }
 
-        public void ShowHover(Vector2Int? cell, bool ok)
+        public override void ShowHover(PlacementSlot? slot, bool ok)
         {
             if (hover == null) return;
-            if (!cell.HasValue || !InBounds(cell.Value))
+            if (!slot.HasValue || !InBounds(slot.Value.key))
             {
                 hover.gameObject.SetActive(false);
                 return;
             }
-            var c = cell.Value;
-            var zone = Zone(c);
+            var c = slot.Value.key;
+            var zone = zones[c.x, c.y];
             float maxY = float.MinValue;
             foreach (var p in SamplePoints(c)) maxY = Mathf.Max(maxY, DrapeY(p.x, p.z, zone));
             var center = CellCenterFlat(c);
@@ -208,7 +175,7 @@ namespace SalsuPrototype
             hover.gameObject.SetActive(true);
         }
 
-        public void SetVisible(bool visible)
+        public override void SetVisible(bool visible)
         {
             if (overlay != null) overlay.SetActive(visible);
             if (!visible) ShowHover(null, false);

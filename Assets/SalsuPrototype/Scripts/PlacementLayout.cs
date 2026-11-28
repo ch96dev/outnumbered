@@ -1,0 +1,57 @@
+using UnityEngine;
+
+namespace SalsuPrototype
+{
+    // 배치 방식 하나가 정한 자리. 배치 방식이 달라도 배치 규칙과 병사 생성은 이 값만 본다.
+    public struct PlacementSlot
+    {
+        public Vector3 position;   // 자리 가운데. y는 지형 높이
+        public float yaw;          // 부대가 바라보는 방향(도). 180 = 적 강가(-z)
+        public CellZone zone;
+        public Vector2Int key;     // 격자 방식에서 칸 번호. 자유 배치는 쓰지 않는다
+    }
+
+    // 배치 방식(정사각 격자, 육각 격자, 자유 배치, 혼합)의 공통 틀. ROADMAP M0-B 비교용.
+    // 마우스가 가리킨 지형 위치를 자리로 바꾸고, 겹침을 판정하고, 구역 표시와 마우스 강조를 그린다.
+    public abstract class PlacementLayout : MonoBehaviour
+    {
+        public const float DefaultYaw = 180f;
+
+        public abstract string DisplayName { get; }
+
+        protected PlacementZoneMap Zones { get; private set; }
+
+        public void Build(PlacementZoneMap zones)
+        {
+            Zones = zones;
+            OnBuild();
+        }
+
+        protected abstract void OnBuild();
+
+        // 지형 위의 점을 자리로 바꾼다. 이 방식의 배치 범위 밖이면 false.
+        public abstract bool TrySnap(Vector3 worldPoint, out PlacementSlot slot);
+
+        // 둑 자리. 기본 배치와 배치 방식 전환 때 둑을 다시 놓는 데 쓴다.
+        public bool TrySnapDam(out PlacementSlot slot) => TrySnap(Zones.DamPoint, out slot) && slot.zone == CellZone.DamSlot;
+
+        // 두 자리가 겹치는지. 겹치면 새로 놓을 수 없다.
+        public abstract bool Overlaps(PlacementSlot a, PlacementSlot b);
+
+        // 이미 놓인 자리를 클릭했는지(취소용).
+        public abstract bool Hit(PlacementSlot placed, Vector3 worldPoint);
+
+        public abstract void ShowHover(PlacementSlot? slot, bool ok);
+
+        // 구역 표시(반투명 칸)를 켜고 끈다. 끌 때는 마우스 강조도 끈다.
+        public abstract void SetVisible(bool visible);
+
+        // 자리를 지형 위에 덮어 그릴 높이. 둑 자리는 물 위로 보이도록 최소 높이를 둔다.
+        protected static float DrapeY(float x, float z, CellZone zone)
+        {
+            float h = LowPolyTerrain.Height(x, z);
+            if (zone == CellZone.DamSlot) h = Mathf.Max(h, -0.15f);
+            return h + 0.05f;
+        }
+    }
+}

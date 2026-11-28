@@ -32,7 +32,7 @@ namespace SalsuPrototype
         RiverWater water;
         Dam dam;
         ArcherVolley volley;
-        PlacementGrid grid;
+        readonly List<PlacementLayout> layouts = new List<PlacementLayout>();
         PlacementController placement;
         Collider terrainCollider;
 
@@ -57,7 +57,7 @@ namespace SalsuPrototype
             SpawnFarBankEnemies();
 
             placement = new GameObject("Placement", typeof(PlacementController)).GetComponent<PlacementController>();
-            placement.Init(grid, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
+            placement.Init(layouts, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
         }
 
         // ---------- 월드 생성 ----------
@@ -122,10 +122,9 @@ namespace SalsuPrototype
             damGo.transform.SetParent(world, false);
             dam = damGo.GetComponent<Dam>();
 
-            var gridGo = new GameObject("PlacementGrid", typeof(PlacementGrid));
-            gridGo.transform.SetParent(world, false);
-            grid = gridGo.GetComponent<PlacementGrid>();
-            grid.Build(dam.damX);
+            // 배치 방식 후보 (ROADMAP M0-B). 준비 단계에서 Tab으로 바꿔 가며 비교한다.
+            var zones = new PlacementZoneMap(dam.damX);
+            AddLayout<SquareGridLayout>(world, zones);
 
             var deco = new GameObject("Decoration").transform;
             deco.SetParent(world, false);
@@ -149,6 +148,15 @@ namespace SalsuPrototype
 
             volley = new GameObject("ArcherVolley", typeof(ArcherVolley)).GetComponent<ArcherVolley>();
             volley.transform.SetParent(world, false);
+        }
+
+        void AddLayout<T>(Transform parent, PlacementZoneMap zones) where T : PlacementLayout
+        {
+            var go = new GameObject(typeof(T).Name, typeof(T));
+            go.transform.SetParent(parent, false);
+            var layout = go.GetComponent<T>();
+            layout.Build(zones);
+            layouts.Add(layout);
         }
 
         void Tree(Transform parent, float x, float z)
@@ -253,7 +261,7 @@ namespace SalsuPrototype
             {
                 if (p.def.kind == PlaceableKind.Dam) continue;
                 bool archer = p.def.kind == PlaceableKind.Archer;
-                AmbushSquad squad = p.IsAmbush ? new AmbushSquad { x = grid.CellCenter(p.cell).x } : null;
+                AmbushSquad squad = p.IsAmbush ? new AmbushSquad { x = p.slot.position.x } : null;
 
                 foreach (var go in p.models)
                 {
@@ -372,9 +380,11 @@ namespace SalsuPrototype
         void DrawPreparationUI()
         {
             GUI.Label(new Rect(Screen.width - 260, 12, 250, 30), $"군량 {placement.Remaining} / {placement.budget}", label);
+            GUI.Label(new Rect(Screen.width - 360, 40, 350, 26),
+                $"배치 방식: {placement.Layout.DisplayName} ({placement.LayoutIndex + 1}/{placement.LayoutCount}) · Tab", label);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
-                ? "1~3으로 고르고 좌클릭으로 배치하세요. 배치한 칸을 다시 누르면 취소돼요."
+                ? "1~3으로 고르고 좌클릭으로 배치하세요. 배치한 자리를 다시 누르면 취소돼요. Tab: 배치 방식 바꾸기"
                 : placement.Hint;
             GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
 

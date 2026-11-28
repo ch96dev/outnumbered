@@ -22,20 +22,21 @@ namespace SalsuPrototype
         }
     }
 
-    // 배치된 한 칸. 궁병·창병은 한 칸에 한 부대(병사 6명)가 들어간다.
+    // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명)가 들어간다.
     public class Placement
     {
         public PlaceableDef def;
-        public Vector2Int cell;
-        public CellZone zone;
+        public PlacementSlot slot;
         public readonly List<GameObject> models = new List<GameObject>();
-        public bool IsAmbush => def.kind == PlaceableKind.Spearman && zone == CellZone.Forest;
+        public CellZone Zone => slot.zone;
+        public bool IsAmbush => def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest;
     }
 
-    // 준비 단계의 배치 입력과 규칙.
+    // 준비 단계의 배치 입력과 규칙. 자리 계산은 지금 고른 배치 방식(PlacementLayout)에 맡긴다.
     // - 숫자키 1~3 또는 UI 버튼으로 항목 선택
-    // - 좌클릭: 배치 / 이미 배치된 칸을 다시 좌클릭: 취소(군량 환불)
-    // - 마우스 아래 칸은 흰색(가능) 또는 빨간색(불가)으로 표시되고, 부대 미리보기가 따라다닌다
+    // - 좌클릭: 배치 / 이미 배치된 자리를 다시 좌클릭: 취소(군량 환불)
+    // - Tab: 배치 방식 바꾸기 (ROADMAP M0-B 비교용). 놓아 둔 배치는 새 방식의 가장 가까운 자리로 옮긴다
+    // - 마우스 아래 자리는 흰색(가능) 또는 빨간색(불가)으로 표시되고, 부대 미리보기가 따라다닌다
     public class PlacementController : MonoBehaviour
     {
         public int budget = 300;
@@ -49,43 +50,48 @@ namespace SalsuPrototype
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
         public int Remaining => budget - Spent;
-        public string Hint { get; private set; } = "";
+        // 마우스 아래 자리 설명. 배치 방식을 바꾼 직후에는 잠깐 그 안내를 대신 보여 준다.
+        public string Hint => Time.unscaledTime < noticeUntil ? notice : hint;
         public bool Active { get; private set; }
-        public IEnumerable<Placement> Placements => placements.Values;
-        public bool HasDam
-        {
-            get
-            {
-                foreach (var p in placements.Values) if (p.def.kind == PlaceableKind.Dam) return true;
-                return false;
-            }
-        }
+        public IEnumerable<Placement> Placements => placements;
+        public PlacementLayout Layout => layouts[layoutIndex];
+        public int LayoutIndex => layoutIndex;
+        public int LayoutCount => layouts.Count;
+        public bool HasDam => placements.Exists(p => p.def.kind == PlaceableKind.Dam);
 
+        // 부대 진형. 부대 방향(slot.yaw)으로 돌려서 쓴다.
         public static readonly Vector3[] SquadOffsets =
         {
             new Vector3(-0.3f, 0f, -0.18f), new Vector3(0f, 0f, -0.18f), new Vector3(0.3f, 0f, -0.18f),
             new Vector3(-0.3f, 0f, 0.18f), new Vector3(0f, 0f, 0.18f), new Vector3(0.3f, 0f, 0.18f),
         };
 
-        readonly Dictionary<Vector2Int, Placement> placements = new Dictionary<Vector2Int, Placement>();
-        PlacementGrid grid;
+        readonly List<Placement> placements = new List<Placement>();
+        List<PlacementLayout> layouts;
+        int layoutIndex;
         Dam dam;
         RiverWater water;
         Func<Team, bool, GameObject> modelFactory;
         Func<Vector2, bool> pointerOverUI;
         Collider terrainCollider;
 
+        string hint = "";
+        string notice = "";
+        float noticeUntil;
+
         GameObject preview;
         int previewIndex = -1;
 
-        public void Init(PlacementGrid g, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
+        public void Init(List<PlacementLayout> layoutOptions, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
         {
-            grid = g;
+            layouts = layoutOptions;
             terrainCollider = terrain;
             dam = d;
             water = w;
             modelFactory = factory;
             pointerOverUI = overUI;
+            layoutIndex = 0;
+            foreach (var l in layouts) l.SetVisible(false);
             SetActive(true);
         }
 
@@ -98,9 +104,38 @@ namespace SalsuPrototype
         public void SetActive(bool active)
         {
             Active = active;
-            grid.SetVisible(active);
-            if (!active && preview != null) preview.SetActive(false);
+            Layout.SetVisible(active);
+            if (!active) HidePreview();
         }
+
+        // 배치 방식을 바꾼다. 놓아 둔 항목은 새 방식의 자리로 다시 놓아 보고, 못 놓으면 빼고 군량을 돌려준다.
+        public void SetLayout(int index)
+        {
+            if (index < 0 || index >= layouts.Count || index == layoutIndex) return;
+
+            var previous = new List<(int defIndex, Vector3 position)>();
+            foreach (var p in placements) previous.Add((catalog.IndexOf(p.def), p.slot.position));
+            ClearAll();
+
+            Layout.SetVisible(false);
+            layoutIndex = index;
+            Layout.SetVisible(Active);
+
+            int dropped = 0;
+            foreach (var (defIndex, position) in previous)
+            {
+                bool ok = catalog[defIndex].kind == PlaceableKind.Dam
+                    ? Layout.TrySnapDam(out var slot)
+                    : Layout.TrySnap(position, out slot);
+                if (!ok || !TryPlace(defIndex, slot)) dropped++;
+            }
+            noticeUntil = Time.unscaledTime + 3f;
+            notice = dropped > 0
+                ? $"배치 방식: {Layout.DisplayName}. 새 자리에 놓을 수 없는 {dropped}개는 빼고 군량을 돌려줬어요"
+                : $"배치 방식: {Layout.DisplayName}";
+        }
+
+        public void CycleLayout() => SetLayout((layoutIndex + 1) % layouts.Count);
 
         void Update()
         {
@@ -109,11 +144,12 @@ namespace SalsuPrototype
             if (InputCompat.KeyDown(KeyCode.Alpha1)) Select(0);
             if (InputCompat.KeyDown(KeyCode.Alpha2)) Select(1);
             if (InputCompat.KeyDown(KeyCode.Alpha3)) Select(2);
+            if (InputCompat.KeyDown(KeyCode.Tab)) CycleLayout();
 
             var mouse = InputCompat.MousePosition;
             if (pointerOverUI != null && pointerOverUI(mouse))
             {
-                grid.ShowHover(null, false);
+                Layout.ShowHover(null, false);
                 HidePreview();
                 return;
             }
@@ -121,65 +157,63 @@ namespace SalsuPrototype
             var cam = Camera.main;
             if (cam == null) return;
             // 지형 콜라이더에만 쏴서 병사나 둑 블록에 가려지지 않게 한다.
-            if (!terrainCollider.Raycast(cam.ScreenPointToRay(mouse), out var hit, 200f))
+            if (!terrainCollider.Raycast(cam.ScreenPointToRay(mouse), out var hit, 200f) || !Layout.TrySnap(hit.point, out var slot))
             {
-                grid.ShowHover(null, false);
+                Layout.ShowHover(null, false);
                 HidePreview();
-                Hint = "";
+                hint = "";
                 return;
             }
 
-            var cell = grid.WorldToCell(hit.point);
             var def = catalog[SelectedIndex];
-            bool occupied = placements.ContainsKey(cell);
-            string reason = occupied ? null : CanPlace(def, cell);
+            var placed = FindAt(hit.point);
+            string reason = placed != null ? null : CanPlace(def, slot);
 
-            grid.ShowHover(cell, occupied || reason == null);
-            Hint = occupied ? $"{placements[cell].def.displayName} 배치됨 · 다시 클릭하면 취소돼요" : (reason ?? ZoneHint(def, cell));
-            UpdatePreview(def, cell, !occupied && reason == null);
+            Layout.ShowHover(placed != null ? placed.slot : slot, placed != null || reason == null);
+            hint = placed != null ? $"{placed.def.displayName} 배치됨 · 다시 클릭하면 취소돼요" : (reason ?? ZoneHint(def, slot));
+            UpdatePreview(def, slot, placed == null && reason == null);
 
             if (InputCompat.LeftClickDown)
             {
-                if (occupied) Remove(cell);
-                else TryPlace(SelectedIndex, cell);
+                if (placed != null) Remove(placed);
+                else TryPlace(SelectedIndex, slot);
             }
         }
 
-        string ZoneHint(PlaceableDef def, Vector2Int cell)
+        Placement FindAt(Vector3 worldPoint) => placements.Find(p => Layout.Hit(p.slot, worldPoint));
+
+        string ZoneHint(PlaceableDef def, PlacementSlot slot)
         {
-            var zone = grid.Zone(cell);
-            if (def.kind == PlaceableKind.Spearman && zone == CellZone.Forest) return "숲에 둔 창병은 복병이 돼요. 물이 쏟아지면 돌격합니다";
+            if (def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest) return "숲에 둔 창병은 복병이 돼요. 물이 쏟아지면 돌격합니다";
             if (def.kind == PlaceableKind.Dam) return "둑을 쌓아 두면 전투 중에 무너뜨릴 수 있어요";
             return $"{def.displayName} 배치 가능 · 군량 {def.cost}";
         }
 
         // 배치 가능하면 null, 불가능하면 이유를 돌려준다.
-        public string CanPlace(PlaceableDef def, Vector2Int cell)
+        public string CanPlace(PlaceableDef def, PlacementSlot slot)
         {
-            if (!grid.InBounds(cell)) return "격자 밖이에요";
-            if (placements.ContainsKey(cell)) return "이미 배치된 칸이에요";
+            if (placements.Exists(p => Layout.Overlaps(p.slot, slot))) return "이미 배치된 자리와 겹쳐요";
             if (def.cost > Remaining) return "군량이 부족해요";
 
-            var zone = grid.Zone(cell);
             switch (def.kind)
             {
                 case PlaceableKind.Dam:
                     if (HasDam) return "둑은 하나만 쌓을 수 있어요";
-                    if (zone != CellZone.DamSlot) return "둑은 상류의 주황색 칸에만 쌓을 수 있어요";
+                    if (slot.zone != CellZone.DamSlot) return "둑은 상류의 주황색 자리에만 쌓을 수 있어요";
                     return null;
                 default:
-                    if (zone == CellZone.DamSlot) return "둑 자리에는 병사를 둘 수 없어요";
-                    if (zone == CellZone.None) return "여기엔 배치할 수 없어요";
+                    if (slot.zone == CellZone.DamSlot) return "둑 자리에는 병사를 둘 수 없어요";
+                    if (slot.zone == CellZone.None) return "여기엔 배치할 수 없어요";
                     return null;
             }
         }
 
-        public bool TryPlace(int defIndex, Vector2Int cell)
+        public bool TryPlace(int defIndex, PlacementSlot slot)
         {
             var def = catalog[defIndex];
-            if (CanPlace(def, cell) != null) return false;
+            if (CanPlace(def, slot) != null) return false;
 
-            var p = new Placement { def = def, cell = cell, zone = grid.Zone(cell) };
+            var p = new Placement { def = def, slot = slot };
             if (def.kind == PlaceableKind.Dam)
             {
                 dam.Build(water);
@@ -187,50 +221,53 @@ namespace SalsuPrototype
             else
             {
                 bool archer = def.kind == PlaceableKind.Archer;
-                foreach (var go in SpawnSquadModels(cell, archer)) p.models.Add(go);
+                foreach (var go in SpawnSquadModels(slot, archer)) p.models.Add(go);
             }
-            placements[cell] = p;
+            placements.Add(p);
             Spent += def.cost;
             return true;
         }
 
-        public void Remove(Vector2Int cell)
+        // 월드 위치로 배치한다(기본 배치용). 지금 배치 방식의 가장 가까운 자리에 놓인다.
+        bool TryPlaceAt(PlaceableKind kind, Vector3 worldPoint) =>
+            Layout.TrySnap(worldPoint, out var slot) && TryPlace(IndexOf(kind), slot);
+
+        public void Remove(Placement p)
         {
-            if (!placements.TryGetValue(cell, out var p)) return;
+            if (!placements.Remove(p)) return;
             if (p.def.kind == PlaceableKind.Dam) dam.Clear();
             foreach (var go in p.models) if (go != null) Destroy(go);
-            placements.Remove(cell);
             Spent -= p.def.cost;
         }
 
         public void ClearAll()
         {
-            foreach (var cell in new List<Vector2Int>(placements.Keys)) Remove(cell);
+            foreach (var p in new List<Placement>(placements)) Remove(p);
         }
 
         // 버튼 한 번으로 시험해 볼 수 있는 기본 배치
         public void ApplyDefaultLayout()
         {
             ClearAll();
-            TryPlace(IndexOf(PlaceableKind.Dam), grid.DamCell);
+            if (Layout.TrySnapDam(out var damSlot)) TryPlace(IndexOf(PlaceableKind.Dam), damSlot);
             foreach (float x in new[] { -1.5f, -0.5f, 0.5f, 1.5f, 2.5f })
-                TryPlace(IndexOf(PlaceableKind.Archer), grid.WorldToCell(new Vector3(x, 0f, 3.5f)));
+                TryPlaceAt(PlaceableKind.Archer, new Vector3(x, 0f, 3.5f));
             foreach (var pos in new[] { new Vector3(7.5f, 0, 5.5f), new Vector3(8.5f, 0, 5.5f), new Vector3(7.5f, 0, 6.5f), new Vector3(8.5f, 0, 6.5f) })
-                TryPlace(IndexOf(PlaceableKind.Spearman), grid.WorldToCell(pos));
+                TryPlaceAt(PlaceableKind.Spearman, pos);
         }
 
         int IndexOf(PlaceableKind kind) => catalog.FindIndex(d => d.kind == kind);
 
-        List<GameObject> SpawnSquadModels(Vector2Int cell, bool archer)
+        List<GameObject> SpawnSquadModels(PlacementSlot slot, bool archer)
         {
             var list = new List<GameObject>();
-            var center = grid.CellCenter(cell);
+            var rot = Quaternion.Euler(0f, slot.yaw, 0f);
             foreach (var o in SquadOffsets)
             {
                 var go = modelFactory(Team.Goguryeo, archer);
-                float x = center.x + o.x, z = center.z + o.z;
-                go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
-                go.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                var p = slot.position + rot * o;
+                go.transform.position = new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
+                go.transform.rotation = rot;
                 list.Add(go);
             }
             return list;
@@ -238,7 +275,7 @@ namespace SalsuPrototype
 
         // ---------- 미리보기 ----------
 
-        void UpdatePreview(PlaceableDef def, Vector2Int cell, bool visible)
+        void UpdatePreview(PlaceableDef def, PlacementSlot slot, bool visible)
         {
             if (def.kind == PlaceableKind.Dam || !visible)
             {
@@ -254,11 +291,11 @@ namespace SalsuPrototype
                     var m = modelFactory(Team.Goguryeo, def.kind == PlaceableKind.Archer);
                     m.transform.SetParent(preview.transform, false);
                     m.transform.localPosition = o;
-                    m.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                    m.transform.localRotation = Quaternion.identity;
                 }
                 previewIndex = SelectedIndex;
             }
-            preview.transform.position = grid.CellCenter(cell) + Vector3.up * 0.08f;
+            preview.transform.SetPositionAndRotation(slot.position + Vector3.up * 0.08f, Quaternion.Euler(0f, slot.yaw, 0f));
             preview.SetActive(true);
         }
 
