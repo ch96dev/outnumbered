@@ -125,7 +125,6 @@ namespace SalsuPrototype
             // 배치 방식 후보 (ROADMAP M0-B). 준비 단계에서 Tab으로 바꿔 가며 비교한다.
             var zones = new PlacementZoneMap(dam.damX);
             AddLayout<SquareGridLayout>(world, zones);
-            AddLayout<HexGridLayout>(world, zones);
 
             var deco = new GameObject("Decoration").transform;
             deco.SetParent(world, false);
