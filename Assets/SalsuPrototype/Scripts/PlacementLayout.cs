@@ -38,8 +38,12 @@ namespace SalsuPrototype
                 case 90: return "하류 쪽";
                 case 270: return "상류 쪽";
                 case 0: return "뒤쪽";
-                default: return $"{Mathf.Repeat(yaw, 360f):0}°";
             }
+            // 비스듬한 방향(육각 격자 60·120·240·300 등): 앞뒤 성분과 좌우 성분을 합쳐 부른다.
+            float rad = yaw * Mathf.Deg2Rad;
+            string frontBack = Mathf.Cos(rad) < 0f ? "강 쪽" : "뒤쪽";
+            string side = Mathf.Sin(rad) > 0f ? "하류" : "상류";
+            return $"{frontBack}·{side} 비스듬히";
         }
 
         protected PlacementZoneMap Zones { get; private set; }
