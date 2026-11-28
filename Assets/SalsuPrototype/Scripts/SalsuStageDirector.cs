@@ -384,7 +384,7 @@ namespace SalsuPrototype
                 $"배치 방식: {placement.Layout.DisplayName} ({placement.LayoutIndex + 1}/{placement.LayoutCount}) · Tab", label);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
-                ? "1~3으로 고르고 좌클릭으로 배치하세요. 배치한 자리를 다시 누르면 취소돼요. Tab: 배치 방식 바꾸기"
+                ? "1~3으로 고르고 좌클릭으로 배치하세요. 배치한 자리를 다시 누르면 취소돼요. R: 방향 돌리기 · Tab: 배치 방식 바꾸기"
                 : placement.Hint;
             GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
 

@@ -46,6 +46,7 @@ namespace SalsuPrototype
                 case KeyCode.Return: return kb.enterKey.wasPressedThisFrame;
                 case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;
                 case KeyCode.Tab: return kb.tabKey.wasPressedThisFrame;
+                case KeyCode.R: return kb.rKey.wasPressedThisFrame;
                 default: return false;
             }
 #else

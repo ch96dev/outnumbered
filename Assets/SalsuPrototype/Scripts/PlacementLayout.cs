@@ -19,6 +19,29 @@ namespace SalsuPrototype
 
         public abstract string DisplayName { get; }
 
+        // 부대 방향을 한 번에 돌리는 각도(도). 정사각 격자는 4방향(90), 육각 격자는 6방향(60) 등.
+        public virtual float DirectionStep => 90f;
+
+        // 방향을 이 방식이 허용하는 각도로 맞춘다. 0 이상 360 미만.
+        public float SnapYaw(float yaw)
+        {
+            float s = DirectionStep;
+            return Mathf.Repeat(Mathf.Round(yaw / s) * s, 360f);
+        }
+
+        // 화면 안내용 방향 이름. 월드 규약: 강과 적은 -z(180), 하류는 +x(90), 상류는 -x(270).
+        public static string DirectionName(float yaw)
+        {
+            switch (Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)))
+            {
+                case 180: return "강 쪽";
+                case 90: return "하류 쪽";
+                case 270: return "상류 쪽";
+                case 0: return "뒤쪽";
+                default: return $"{Mathf.Repeat(yaw, 360f):0}°";
+            }
+        }
+
         protected PlacementZoneMap Zones { get; private set; }
 
         public void Build(PlacementZoneMap zones)
