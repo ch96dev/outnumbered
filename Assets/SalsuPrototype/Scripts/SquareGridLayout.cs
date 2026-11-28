@@ -37,14 +37,14 @@ namespace SalsuPrototype
 
         // ---------- 자리 ----------
 
-        public override bool TrySnap(Vector3 worldPoint, out PlacementSlot slot)
+        public override bool TrySnap(Vector3 worldPoint, PlaceableKind kind, out PlacementSlot slot)
         {
             var c = WorldToCell(worldPoint);
             slot = default;
             if (!InBounds(c)) return false;
             var p = CellCenterFlat(c);
             p.y = LowPolyTerrain.Height(p.x, p.z);
-            slot = new PlacementSlot { position = p, yaw = DefaultYaw, zone = zones[c.x, c.y], key = c };
+            slot = new PlacementSlot { position = p, yaw = DefaultYaw, zone = zones[c.x, c.y], key = c, onGrid = true };
             return true;
         }
 

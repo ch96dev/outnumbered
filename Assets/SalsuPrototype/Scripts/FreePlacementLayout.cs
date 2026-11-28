@@ -13,8 +13,8 @@ namespace SalsuPrototype
         public float footprintRadius = 0.45f;
         public float damRadius = 0.6f;
 
-        const float OverlayLift = 0f;
-        const float HoverLift = 0.04f;
+        protected const float OverlayLift = 0f;
+        protected const float HoverLift = 0.04f;
         const int DiscSegments = 24;
         const int DiscRings = 3;
 
@@ -25,9 +25,12 @@ namespace SalsuPrototype
         MeshFilter hoverFilter;
         MeshRenderer hoverRenderer;
         Mesh hoverMesh;
-        Vector3 hoverCenter = new Vector3(float.NaN, 0f, 0f);
-        float hoverRadius;
+        PlacementSlot? lastHover;
         Material hoverOk, hoverBad;
+
+        static bool SameShape(PlacementSlot a, PlacementSlot b) =>
+            Flat(a.position - b.position).sqrMagnitude < 1e-6f && Mathf.Approximately(a.yaw, b.yaw)
+            && a.Columns == b.Columns && a.zone == b.zone && a.onGrid == b.onGrid;
 
         public override string DisplayName => "자유 배치";
         public override float DirectionStep => 45f;
@@ -57,7 +60,7 @@ namespace SalsuPrototype
 
         // ---------- 자리 ----------
 
-        public override bool TrySnap(Vector3 worldPoint, out PlacementSlot slot)
+        public override bool TrySnap(Vector3 worldPoint, PlaceableKind kind, out PlacementSlot slot)
         {
             slot = default;
             if (Mathf.Abs(worldPoint.x) > LowPolyTerrain.SizeX * 0.5f || Mathf.Abs(worldPoint.z) > LowPolyTerrain.SizeZ * 0.5f) return false;
@@ -86,7 +89,7 @@ namespace SalsuPrototype
         }
 
         // 부대 원의 구역: 가운데 타일의 구역. 원 둘레 8곳 중 하나라도 배치 불가 타일이면 놓을 수 없다.
-        CellZone FootprintZone(Vector3 p)
+        protected CellZone FootprintZone(Vector3 p)
         {
             var zone = TileZone(p.x, p.z);
             if (zone == CellZone.None) return CellZone.None;
@@ -99,16 +102,16 @@ namespace SalsuPrototype
             return zone;
         }
 
-        CellZone TileZone(float x, float z)
+        protected CellZone TileZone(float x, float z)
         {
             int i = Mathf.FloorToInt((x - origin.x) / tile), j = Mathf.FloorToInt((z - origin.y) / tile);
             if (i < 0 || j < 0 || i >= tiles.GetLength(0) || j >= tiles.GetLength(1)) return CellZone.None;
             return tiles[i, j];
         }
 
-        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+        protected static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
-        static Vector3 OnGround(Vector3 p) => new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
+        protected static Vector3 OnGround(Vector3 p) => new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
 
         // ---------- 시각화 ----------
 
@@ -133,8 +136,7 @@ namespace SalsuPrototype
                 subs[sub].AddRange(new[] { s, s + 1, s + 2, s, s + 2, s + 3 });
             }
 
-            // 둑 자리는 둑 위치 둘레 원으로 표시한다.
-            AppendDisc(Zones.DamPoint, damRadius, CellZone.DamSlot, OverlayLift, verts, subs[2]);
+            AppendDamSlot(verts, subs[2]);
 
             var mesh = new Mesh { name = "FreePlacementOverlay" };
             mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -158,8 +160,19 @@ namespace SalsuPrototype
             };
         }
 
+        // 둑 자리 표시. 자유 배치는 둑 위치 둘레 원.
+        protected virtual void AppendDamSlot(List<Vector3> verts, List<int> tris) =>
+            AppendDisc(Zones.DamPoint, damRadius, CellZone.DamSlot, OverlayLift, verts, tris);
+
+        // 마우스 강조 모양. 자유 배치는 부대 원(둑이면 둑 자리 원).
+        protected virtual void AppendHoverShape(PlacementSlot s, float lift, List<Vector3> verts, List<int> tris)
+        {
+            float radius = s.zone == CellZone.DamSlot ? damRadius : footprintRadius;
+            AppendDisc(s.position, radius, s.zone, lift, verts, tris);
+        }
+
         // 지형 위에 덮는 원. 가운데에서 바깥으로 DiscRings개의 고리, 고리마다 DiscSegments개의 점.
-        static void AppendDisc(Vector3 center, float radius, CellZone zone, float lift, List<Vector3> verts, List<int> tris)
+        protected static void AppendDisc(Vector3 center, float radius, CellZone zone, float lift, List<Vector3> verts, List<int> tris)
         {
             int start = verts.Count;
             verts.Add(new Vector3(center.x, DrapeY(center.x, center.z, zone) + lift, center.z));
@@ -212,20 +225,19 @@ namespace SalsuPrototype
                 return;
             }
             var s = slot.Value;
-            float radius = s.zone == CellZone.DamSlot ? damRadius : footprintRadius;
-            // 마우스를 따라 움직이므로 위치가 바뀔 때만 지형에 다시 덮는다.
-            if (Flat(s.position - hoverCenter).sqrMagnitude > 1e-6f || !Mathf.Approximately(radius, hoverRadius))
+            // 마우스를 따라 움직이므로 자리(위치·방향·폭·구역)가 바뀔 때만 지형에 다시 덮는다.
+            if (!lastHover.HasValue || !SameShape(lastHover.Value, s))
             {
                 var verts = new List<Vector3>();
                 var tris = new List<int>();
-                AppendDisc(s.position, radius, s.zone, HoverLift, verts, tris);
+                AppendHoverShape(s, HoverLift, verts, tris);
                 hoverMesh.Clear();
+                hoverMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 hoverMesh.SetVertices(verts);
                 hoverMesh.SetTriangles(tris, 0);
                 hoverMesh.RecalculateNormals();
                 hoverMesh.RecalculateBounds();
-                hoverCenter = s.position;
-                hoverRadius = radius;
+                lastHover = s;
             }
             hoverRenderer.sharedMaterial = ok ? hoverOk : hoverBad;
             go.SetActive(true);

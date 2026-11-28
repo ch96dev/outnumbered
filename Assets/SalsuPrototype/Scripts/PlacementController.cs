@@ -28,7 +28,7 @@ namespace SalsuPrototype
         public PlaceableDef def;
         public PlacementSlot slot;
         public readonly List<GameObject> models = new List<GameObject>();
-        public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 바닥 화살표
+        public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 화살표
         public CellZone Zone => slot.zone;
         public bool IsAmbush => def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest;
     }
@@ -37,6 +37,7 @@ namespace SalsuPrototype
     // - 숫자키 1~3 또는 UI 버튼으로 항목 선택
     // - 좌클릭: 배치 / 이미 배치된 자리를 다시 좌클릭: 취소(군량 환불)
     // - R: 다음에 놓을 부대의 방향 돌리기. 놓아 둔 부대 위에서 누르면 그 부대를 돌린다
+    // - F: 부대 폭 바꾸기 (폭을 지원하는 배치 방식만). 놓아 둔 부대 위에서 누르면 그 부대를 바꾼다
     // - Tab: 배치 방식 바꾸기 (ROADMAP M0-B 비교용). 놓아 둔 배치는 새 방식의 가장 가까운 자리로 옮긴다
     // - 마우스 아래 자리는 흰색(가능) 또는 빨간색(불가)으로 표시되고, 부대 미리보기가 따라다닌다
     public class PlacementController : MonoBehaviour
@@ -52,7 +53,7 @@ namespace SalsuPrototype
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
         public int Remaining => budget - Spent;
-        // 마우스 아래 자리 설명. 배치 방식을 바꾼 직후에는 잠깐 그 안내를 대신 보여 준다.
+        // 마우스 아래 자리 설명. 배치 방식을 바꾼 직후 등에는 잠깐 그 안내를 대신 보여 준다.
         public string Hint => Time.unscaledTime < noticeUntil ? notice : hint;
         public bool Active { get; private set; }
         public IEnumerable<Placement> Placements => placements;
@@ -60,13 +61,6 @@ namespace SalsuPrototype
         public int LayoutIndex => layoutIndex;
         public int LayoutCount => layouts.Count;
         public bool HasDam => placements.Exists(p => p.def.kind == PlaceableKind.Dam);
-
-        // 부대 진형. 부대 방향(slot.yaw)으로 돌려서 쓴다.
-        public static readonly Vector3[] SquadOffsets =
-        {
-            new Vector3(-0.3f, 0f, -0.18f), new Vector3(0f, 0f, -0.18f), new Vector3(0.3f, 0f, -0.18f),
-            new Vector3(-0.3f, 0f, 0.18f), new Vector3(0f, 0f, 0.18f), new Vector3(0.3f, 0f, 0.18f),
-        };
 
         readonly List<Placement> placements = new List<Placement>();
         List<PlacementLayout> layouts;
@@ -80,7 +74,8 @@ namespace SalsuPrototype
         string hint = "";
         string notice = "";
         float noticeUntil;
-        float facing = PlacementLayout.DefaultYaw;   // 다음에 놓을 부대의 방향
+        float facing = PlacementLayout.DefaultYaw;           // 다음에 놓을 부대의 방향
+        int columns = SquadFormation.DefaultColumns;          // 다음에 놓을 부대의 폭
 
         // 방향 화살표: 부대 가운데 위에 눕혀 띄운다. 바닥에 두면 카메라 쪽에서 병사에 가려진다.
         const float ArrowHeight = 1.15f;
@@ -88,6 +83,7 @@ namespace SalsuPrototype
 
         GameObject preview;
         int previewIndex = -1;
+        int previewColumns = -1;
 
         public void Init(List<PlacementLayout> layoutOptions, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
         {
@@ -116,13 +112,19 @@ namespace SalsuPrototype
             if (!active) HidePreview();
         }
 
+        void Notify(string message)
+        {
+            notice = message;
+            noticeUntil = Time.unscaledTime + 3f;
+        }
+
         // 배치 방식을 바꾼다. 놓아 둔 항목은 새 방식의 자리로 다시 놓아 보고, 못 놓으면 빼고 군량을 돌려준다.
         public void SetLayout(int index)
         {
             if (index < 0 || index >= layouts.Count || index == layoutIndex) return;
 
-            var previous = new List<(int defIndex, Vector3 position, float yaw)>();
-            foreach (var p in placements) previous.Add((catalog.IndexOf(p.def), p.slot.position, p.slot.yaw));
+            var previous = new List<(int defIndex, Vector3 position, float yaw, int columns)>();
+            foreach (var p in placements) previous.Add((catalog.IndexOf(p.def), p.slot.position, p.slot.yaw, p.slot.Columns));
             ClearAll();
 
             Layout.SetVisible(false);
@@ -131,21 +133,30 @@ namespace SalsuPrototype
 
             int dropped = 0;
             facing = Layout.SnapYaw(facing);
-            foreach (var (defIndex, position, yaw) in previous)
+            if (!Layout.SupportsWidth) columns = SquadFormation.DefaultColumns;
+            foreach (var (defIndex, position, yaw, cols) in previous)
             {
-                bool ok = catalog[defIndex].kind == PlaceableKind.Dam
+                var kind = catalog[defIndex].kind;
+                bool ok = kind == PlaceableKind.Dam
                     ? Layout.TrySnapDam(out var slot)
-                    : Layout.TrySnap(position, out slot);
-                slot.yaw = Layout.SnapYaw(yaw);
+                    : Layout.TrySnap(position, kind, out slot);
+                if (ok && kind != PlaceableKind.Dam) slot = Shape(slot, yaw, cols);
                 if (!ok || !TryPlace(defIndex, slot)) dropped++;
             }
-            noticeUntil = Time.unscaledTime + 3f;
-            notice = dropped > 0
+            Notify(dropped > 0
                 ? $"배치 방식: {Layout.DisplayName}. 새 자리에 놓을 수 없는 {dropped}개는 빼고 군량을 돌려줬어요"
-                : $"배치 방식: {Layout.DisplayName}";
+                : $"배치 방식: {Layout.DisplayName}");
         }
 
         public void CycleLayout() => SetLayout((layoutIndex + 1) % layouts.Count);
+
+        // 자리에 방향·폭을 넣고 구역을 다시 잰다. 폭은 지원하는 방식에서만 쓴다.
+        PlacementSlot Shape(PlacementSlot slot, float yaw, int cols)
+        {
+            slot.yaw = Layout.SnapYaw(yaw);
+            slot.columns = Layout.SupportsWidth ? cols : 0;
+            return Layout.Evaluate(slot);
+        }
 
         void Update()
         {
@@ -156,36 +167,37 @@ namespace SalsuPrototype
             if (InputCompat.KeyDown(KeyCode.Alpha3)) Select(2);
             if (InputCompat.KeyDown(KeyCode.Tab)) CycleLayout();
             bool rotate = InputCompat.KeyDown(KeyCode.R);
+            bool widen = InputCompat.KeyDown(KeyCode.F) && Layout.SupportsWidth;
 
+            var def = catalog[SelectedIndex];
             var mouse = InputCompat.MousePosition;
-            if (pointerOverUI != null && pointerOverUI(mouse))
-            {
-                if (rotate) RotateFacing();
-                Layout.ShowHover(null, false);
-                HidePreview();
-                return;
-            }
-
+            bool overUI = pointerOverUI != null && pointerOverUI(mouse);
             var cam = Camera.main;
             if (cam == null) return;
             // 지형 콜라이더에만 쏴서 병사나 둑 블록에 가려지지 않게 한다.
-            if (!terrainCollider.Raycast(cam.ScreenPointToRay(mouse), out var hit, 200f) || !Layout.TrySnap(hit.point, out var slot))
+            if (overUI || !terrainCollider.Raycast(cam.ScreenPointToRay(mouse), out var hit, 200f) || !Layout.TrySnap(hit.point, def.kind, out var slot))
             {
                 if (rotate) RotateFacing();
+                if (widen) columns = SquadFormation.NextColumns(columns);
                 Layout.ShowHover(null, false);
                 HidePreview();
-                hint = "";
+                if (!overUI) hint = "";
                 return;
             }
 
-            var def = catalog[SelectedIndex];
             var placed = FindAt(hit.point);
+            bool placedSquad = placed != null && placed.def.kind != PlaceableKind.Dam;
             if (rotate)
             {
-                if (placed != null && placed.def.kind != PlaceableKind.Dam) RotatePlacement(placed);
+                if (placedSquad) Reshape(placed, placed.slot.yaw + Layout.DirectionStep, placed.slot.Columns);
                 else RotateFacing();
             }
-            slot.yaw = facing;
+            if (widen)
+            {
+                if (placedSquad) Reshape(placed, placed.slot.yaw, SquadFormation.NextColumns(placed.slot.Columns));
+                else columns = SquadFormation.NextColumns(columns);
+            }
+            if (def.kind != PlaceableKind.Dam) slot = Shape(slot, facing, columns);
             string reason = placed != null ? null : CanPlace(def, slot);
 
             Layout.ShowHover(placed != null ? placed.slot : slot, placed != null || reason == null);
@@ -205,30 +217,45 @@ namespace SalsuPrototype
         {
             if (def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest) return "숲에 둔 창병은 복병이 돼요. 물이 쏟아지면 돌격합니다";
             if (def.kind == PlaceableKind.Dam) return "둑을 쌓아 두면 전투 중에 무너뜨릴 수 있어요";
-            return $"{def.displayName} 배치 가능 · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R로 돌리기)";
+            return $"{def.displayName} 배치 가능 · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R){WidthHint(slot)}";
         }
 
-        static string PlacedHint(Placement p) => p.def.kind == PlaceableKind.Dam
+        string PlacedHint(Placement p) => p.def.kind == PlaceableKind.Dam
             ? $"{p.def.displayName} 배치됨 · 다시 클릭하면 취소돼요"
-            : $"{p.def.displayName} 배치됨 · 방향 {PlacementLayout.DirectionName(p.slot.yaw)} · R: 이 부대 돌리기 · 다시 클릭하면 취소돼요";
+            : $"{p.def.displayName} 배치됨 · 방향 {PlacementLayout.DirectionName(p.slot.yaw)} (R){WidthHint(p.slot)} · 다시 클릭하면 취소돼요";
 
-        // ---------- 부대 방향 ----------
+        string WidthHint(PlacementSlot slot) =>
+            Layout.SupportsWidth ? $" · 폭 {SquadFormation.WidthName(slot.Columns)} (F)" : "";
+
+        // ---------- 부대 방향·폭 ----------
 
         void RotateFacing() => facing = Layout.SnapYaw(facing + Layout.DirectionStep);
 
-        void RotatePlacement(Placement p)
+        // 놓아 둔 부대의 방향·폭을 바꾼다. 바꾼 모양이 구역을 벗어나거나 다른 배치와 겹치면 그대로 둔다.
+        void Reshape(Placement p, float yaw, int cols)
         {
-            p.slot.yaw = Layout.SnapYaw(p.slot.yaw + Layout.DirectionStep);
+            var slot = Shape(p.slot, yaw, cols);
+            string reason = slot.zone == CellZone.None ? "구역을 벗어나요"
+                : placements.Exists(o => o != p && Layout.Overlaps(o.slot, slot)) ? "다른 배치와 겹쳐요"
+                : null;
+            if (reason != null)
+            {
+                Notify($"이 부대는 그렇게 바꾸면 {reason}");
+                return;
+            }
+            p.slot = slot;
+            if (p.models.Count != SquadFormation.Size) return;
             PoseSquad(p);
         }
 
-        // 부대 병사와 방향 화살표를 자리(위치·방향)에 맞춰 놓는다.
+        // 부대 병사와 방향 화살표를 자리(위치·방향·폭)에 맞춰 놓는다.
         void PoseSquad(Placement p)
         {
             var rot = Quaternion.Euler(0f, p.slot.yaw, 0f);
-            for (int i = 0; i < p.models.Count && i < SquadOffsets.Length; i++)
+            var offsets = SquadFormation.Offsets(p.slot.Columns);
+            for (int i = 0; i < p.models.Count && i < offsets.Length; i++)
             {
-                var w = p.slot.position + rot * SquadOffsets[i];
+                var w = p.slot.position + rot * offsets[i];
                 p.models[i].transform.SetPositionAndRotation(new Vector3(w.x, LowPolyTerrain.Height(w.x, w.z), w.z), rot);
             }
             if (p.arrow != null)
@@ -290,7 +317,7 @@ namespace SalsuPrototype
             else
             {
                 bool archer = def.kind == PlaceableKind.Archer;
-                foreach (var _ in SquadOffsets) p.models.Add(modelFactory(Team.Goguryeo, archer));
+                for (int i = 0; i < SquadFormation.Size; i++) p.models.Add(modelFactory(Team.Goguryeo, archer));
                 p.arrow = CreateArrow(transform);
                 p.arrow.SetActive(Active);
                 PoseSquad(p);
@@ -300,9 +327,9 @@ namespace SalsuPrototype
             return true;
         }
 
-        // 월드 위치로 배치한다(기본 배치용). 지금 배치 방식의 가장 가까운 자리에 놓인다.
+        // 월드 위치로 배치한다(기본 배치용). 지금 배치 방식의 가장 가까운 자리에 기본 방향·폭으로 놓인다.
         bool TryPlaceAt(PlaceableKind kind, Vector3 worldPoint) =>
-            Layout.TrySnap(worldPoint, out var slot) && TryPlace(IndexOf(kind), slot);
+            Layout.TrySnap(worldPoint, kind, out var slot) && TryPlace(IndexOf(kind), slot);
 
         public void Remove(Placement p)
         {
@@ -340,11 +367,11 @@ namespace SalsuPrototype
                 HidePreview();
                 return;
             }
-            if (preview == null || previewIndex != SelectedIndex)
+            if (preview == null || previewIndex != SelectedIndex || previewColumns != slot.Columns)
             {
                 if (preview != null) Destroy(preview);
                 preview = new GameObject("PlacementPreview");
-                foreach (var o in SquadOffsets)
+                foreach (var o in SquadFormation.Offsets(slot.Columns))
                 {
                     var m = modelFactory(Team.Goguryeo, def.kind == PlaceableKind.Archer);
                     m.transform.SetParent(preview.transform, false);
@@ -354,6 +381,7 @@ namespace SalsuPrototype
                 var arrow = CreateArrow(preview.transform);
                 arrow.transform.localPosition = new Vector3(0f, ArrowHeight - 0.08f, 0f);
                 previewIndex = SelectedIndex;
+                previewColumns = slot.Columns;
             }
             preview.transform.SetPositionAndRotation(slot.position + Vector3.up * 0.08f, Quaternion.Euler(0f, slot.yaw, 0f));
             preview.SetActive(true);

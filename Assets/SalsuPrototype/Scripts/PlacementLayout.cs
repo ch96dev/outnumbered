@@ -8,10 +8,52 @@ namespace SalsuPrototype
         public Vector3 position;   // 자리 가운데. y는 지형 높이
         public float yaw;          // 부대가 바라보는 방향(도). 180 = 적 강가(-z)
         public CellZone zone;
-        public Vector2Int key;     // 격자 방식에서 칸 번호. 자유 배치는 쓰지 않는다
+        public Vector2Int key;     // 격자에 놓인 자리의 칸 번호. 격자에 놓지 않으면 쓰지 않는다
+        public bool onGrid;        // 혼합 방식에서 격자에 맞춰 놓은 자리(구조물)인지
+        public int columns;        // 부대 폭(가로 열 수). 0이면 기본 폭
+
+        public int Columns => columns > 0 ? columns : SquadFormation.DefaultColumns;
     }
 
-    // 배치 방식(정사각 격자, 육각 격자, 자유 배치, 혼합)의 공통 틀. ROADMAP M0-B 비교용.
+    // 부대 진형. 병사 6명을 columns열로 세운다. 로컬 +z가 부대 앞.
+    public static class SquadFormation
+    {
+        public const int Size = 6;
+        public const int DefaultColumns = 3;
+        public static readonly int[] ColumnOptions = { 3, 6, 2 };   // F로 이 순서대로 바꾼다: 기본 → 넓게 → 좁게
+
+        const float SpacingX = 0.3f, SpacingZ = 0.36f;
+
+        public static Vector3[] Offsets(int columns)
+        {
+            int rows = Size / columns;
+            var result = new Vector3[Size];
+            for (int i = 0; i < Size; i++)
+            {
+                int c = i % columns, r = i / columns;
+                result[i] = new Vector3((c - (columns - 1) * 0.5f) * SpacingX, 0f, (r - (rows - 1) * 0.5f) * SpacingZ);
+            }
+            return result;
+        }
+
+        // 부대가 차지하는 직사각형의 반 크기(로컬 x = 폭, 로컬 z = 깊이). 병사 몸 크기만큼 여유를 둔다.
+        public static Vector2 HalfExtents(int columns)
+        {
+            int rows = Size / columns;
+            return new Vector2((columns - 1) * SpacingX * 0.5f + 0.2f, (rows - 1) * SpacingZ * 0.5f + 0.15f);
+        }
+
+        public static int NextColumns(int columns)
+        {
+            int i = System.Array.IndexOf(ColumnOptions, columns);
+            return ColumnOptions[(i + 1) % ColumnOptions.Length];
+        }
+
+        public static string WidthName(int columns) =>
+            columns == 6 ? "넓게(6열)" : columns == 2 ? "좁게(2열)" : "기본(3열)";
+    }
+
+    // 배치 방식(정사각 격자, 자유 배치, 혼합)의 공통 틀. ROADMAP M0-B 비교용.
     // 마우스가 가리킨 지형 위치를 자리로 바꾸고, 겹침을 판정하고, 구역 표시와 마우스 강조를 그린다.
     public abstract class PlacementLayout : MonoBehaviour
     {
@@ -21,6 +63,9 @@ namespace SalsuPrototype
 
         // 부대 방향을 한 번에 돌리는 각도(도). 정사각 격자는 4방향(90).
         public virtual float DirectionStep => 90f;
+
+        // 부대 폭을 바꿀 수 있는지 (혼합 방식만)
+        public virtual bool SupportsWidth => false;
 
         // 방향을 이 방식이 허용하는 각도로 맞춘다. 0 이상 360 미만.
         public float SnapYaw(float yaw)
@@ -56,11 +101,16 @@ namespace SalsuPrototype
 
         protected abstract void OnBuild();
 
-        // 지형 위의 점을 자리로 바꾼다. 이 방식의 배치 범위 밖이면 false.
-        public abstract bool TrySnap(Vector3 worldPoint, out PlacementSlot slot);
+        // 지형 위의 점을 kind 항목을 놓을 자리로 바꾼다. 이 방식의 배치 범위 밖이면 false.
+        // 방향과 폭은 기본값으로 채운다. 바꾼 뒤에는 Evaluate로 구역을 다시 잰다.
+        public abstract bool TrySnap(Vector3 worldPoint, PlaceableKind kind, out PlacementSlot slot);
+
+        // 방향·폭을 바꾼 자리의 구역을 다시 잰다. 자리 모양이 방향·폭에 따라 달라지는 방식만 고친다.
+        public virtual PlacementSlot Evaluate(PlacementSlot slot) => slot;
 
         // 둑 자리. 기본 배치와 배치 방식 전환 때 둑을 다시 놓는 데 쓴다.
-        public bool TrySnapDam(out PlacementSlot slot) => TrySnap(Zones.DamPoint, out slot) && slot.zone == CellZone.DamSlot;
+        public bool TrySnapDam(out PlacementSlot slot) =>
+            TrySnap(Zones.DamPoint, PlaceableKind.Dam, out slot) && slot.zone == CellZone.DamSlot;
 
         // 두 자리가 겹치는지. 겹치면 새로 놓을 수 없다.
         public abstract bool Overlaps(PlacementSlot a, PlacementSlot b);
