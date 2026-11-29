@@ -37,6 +37,7 @@ namespace SalsuPrototype
 
         public bool IsArcher => stats.unitClass == UnitClass.Archer;
         public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging;
+        public bool IsAlive => state != SquadState.Swept;   // 아직 싸울 수 있는 부대 (사망·도주는 상태 머신 항목에서 더한다)
         public float Speed { get; private set; }   // 지금 프레임의 이동 속도 (병사 모델이 따라잡는 데 쓴다)
 
         public System.Action<ToonUnit> OnMemberSweptAway;
@@ -55,6 +56,7 @@ namespace SalsuPrototype
             s.morale = stats.maxMorale;
             s.offsets = SquadFormation.Offsets(models.Count, columns);
             go.transform.SetPositionAndRotation(s.position, Quaternion.Euler(0f, yaw, 0f));
+            SquadSpatialIndex.Add(s);
 
             for (int i = 0; i < models.Count; i++)
             {
@@ -122,6 +124,13 @@ namespace SalsuPrototype
             yaw = Mathf.MoveTowardsAngle(yaw, targetYaw, TurnSpeed * Time.deltaTime);
 
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            SquadSpatialIndex.Move(this);
         }
+
+        void OnDestroy() => SquadSpatialIndex.Remove(this);
+
+        // Enter Play Mode에서 도메인을 다시 불러오지 않게 설정해도 지난 Play의 부대가 남지 않게 한다.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetIndex() => SquadSpatialIndex.Clear();
     }
 }

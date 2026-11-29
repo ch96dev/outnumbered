@@ -259,7 +259,7 @@ namespace SalsuPrototype
             }
 
             SpawnWadingEnemies();
-            volley.Setup(archers, wading);
+            volley.Setup(archers);
             phase = Phase.Crossing;
             message = dam.IsBuilt
                 ? "적이 강으로 들어서고 있어요. 한가운데까지 들어왔을 때 둑을 무너뜨리세요."

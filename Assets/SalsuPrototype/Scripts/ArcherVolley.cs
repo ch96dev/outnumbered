@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    // 강가 궁병이 강을 건너는 적에게 포물선으로 화살을 쏘는 연출.
+    // 궁병 부대가 사거리 안의 가장 가까운 적 부대에 포물선으로 화살을 쏘는 연출.
     // 화살은 미리 만들어 둔 풀(pool)을 재사용한다. 피해 계산은 아직 없다.
     public class ArcherVolley : MonoBehaviour
     {
@@ -12,7 +12,6 @@ namespace SalsuPrototype
         public float arcHeight = 1.6f;
 
         readonly List<Squad> archers = new List<Squad>();
-        readonly List<Squad> targets = new List<Squad>();
         Arrow[] arrows;
         bool active = true;
 
@@ -23,10 +22,9 @@ namespace SalsuPrototype
             public float t;
         }
 
-        public void Setup(IEnumerable<Squad> archerSquads, IEnumerable<Squad> targetSquads)
+        public void Setup(IEnumerable<Squad> archerSquads)
         {
             archers.Clear(); archers.AddRange(archerSquads);
-            targets.Clear(); targets.AddRange(targetSquads);
 
             arrows = new Arrow[arrowCount];
             for (int i = 0; i < arrowCount; i++)
@@ -49,19 +47,23 @@ namespace SalsuPrototype
             foreach (var a in arrows) a.tr.gameObject.SetActive(false);
         }
 
+        // 아무 궁병 부대나 골라, 그 부대의 사거리(UnitStats.range) 안에서 가장 가까운 적 부대에 쏜다.
+        // 적 찾기는 공간 해싱(SquadSpatialIndex)으로 한다. 사거리 안에 적이 없는 궁병은 건너뛴다.
         void Retarget(Arrow a)
         {
-            targets.RemoveAll(s => s == null || s.state != SquadState.Wading);
-            if (archers.Count == 0 || targets.Count == 0)
+            archers.RemoveAll(s => s == null || !s.IsAlive);
+            int start = archers.Count > 0 ? Random.Range(0, archers.Count) : 0;
+            for (int k = 0; k < archers.Count; k++)
             {
-                a.tr.gameObject.SetActive(false);
+                var archer = archers[(start + k) % archers.Count];
+                var target = SquadSpatialIndex.NearestEnemy(archer, archer.stats.range);
+                if (target == null) continue;
+                a.from = RandomMember(archer) + Vector3.up * 0.55f;
+                a.to = RandomMember(target) + Vector3.up * 0.4f;
+                a.tr.gameObject.SetActive(true);
                 return;
             }
-            var shooter = RandomMember(archers[Random.Range(0, archers.Count)]);
-            var target = RandomMember(targets[Random.Range(0, targets.Count)]);
-            a.from = shooter + Vector3.up * 0.55f;
-            a.to = target + Vector3.up * 0.4f;
-            a.tr.gameObject.SetActive(true);
+            a.tr.gameObject.SetActive(false);
         }
 
         // 부대의 병사 모델 중 하나의 위치 (모델이 없으면 부대 가운데).
