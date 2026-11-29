@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75ede59bac1874349b0b2d5b4948dc93, type: 3}
+  m_Name: Spearman
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.UnitStats
+  unitClass: 0
+  displayName: "\uCC3D\uBCD1"
+  maxHealth: 120
+  attack: 8
+  range: 1.2
+  attackInterval: 1.2
+  moveSpeed: 0.7
+  maxMorale: 100

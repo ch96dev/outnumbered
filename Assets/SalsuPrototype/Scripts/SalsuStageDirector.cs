@@ -18,6 +18,9 @@ namespace SalsuPrototype
         public GameObject goguryeoSpearmanPrefab;
         public GameObject goguryeoArcherPrefab;
 
+        [Header("적 병종 (수나라 별동대 보병. 모델은 창을 든 병사)")]
+        public UnitClass suiSoldierClass = UnitClass.Spearman;
+
         [Header("적 배치")]
         public float[] wadingSquadX = { -3.2f, -0.6f, 2f };
         public float[] farBankSquadX = { -5f, 0f, 5f };
@@ -202,11 +205,11 @@ namespace SalsuPrototype
             return prefab != null ? Instantiate(prefab) : ToonUnit.BuildPlaceholder(team, archer);
         }
 
-        ToonUnit MakeUnit(GameObject go, Team team, bool archer, UnitState state)
+        ToonUnit MakeUnit(GameObject go, Team team, UnitClass unitClass, UnitState state)
         {
             var unit = go.GetComponent<ToonUnit>();
             if (unit == null) unit = go.AddComponent<ToonUnit>();
-            unit.Init(team, state, water, archer);
+            unit.Init(team, state, water, UnitStats.Get(unitClass));
             return unit;
         }
 
@@ -223,7 +226,7 @@ namespace SalsuPrototype
                     var go = CreateModel(Team.Sui, false);
                     go.transform.SetParent(UnitsRoot, false);
                     go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
-                    MakeUnit(go, Team.Sui, false, UnitState.Idle);
+                    MakeUnit(go, Team.Sui, suiSoldierClass, UnitState.Idle);
                 }
         }
 
@@ -241,7 +244,7 @@ namespace SalsuPrototype
                     var go = CreateModel(Team.Sui, false);
                     go.transform.SetParent(UnitsRoot, false);
                     go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, startZ), startZ);
-                    var u = MakeUnit(go, Team.Sui, false, UnitState.Idle);
+                    var u = MakeUnit(go, Team.Sui, suiSoldierClass, UnitState.Idle);
                     u.Advance(new Vector3(x, 0f, targetZ), wadingY);
                     u.OnSweptAway = _ => sweptCount++;
                     wading.Add(u);
@@ -260,13 +263,14 @@ namespace SalsuPrototype
             foreach (var p in placement.Placements)
             {
                 if (p.IsStructure) continue;
-                bool archer = p.def.kind == PlaceableKind.Archer;
+                var unitClass = Placeables.UnitClassOf(p.def.kind);
+                bool archer = unitClass == UnitClass.Archer;
                 AmbushSquad squad = p.IsAmbush ? new AmbushSquad { x = p.slot.position.x } : null;
 
                 foreach (var go in p.models)
                 {
                     go.transform.SetParent(UnitsRoot, true);
-                    var u = MakeUnit(go, Team.Goguryeo, archer, UnitState.Idle);
+                    var u = MakeUnit(go, Team.Goguryeo, unitClass, UnitState.Idle);
                     if (archer) archers.Add(u);
                     squad?.units.Add(u);
                 }

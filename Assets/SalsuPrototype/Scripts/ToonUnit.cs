@@ -12,24 +12,23 @@ namespace SalsuPrototype
     {
         public Team team;
         public UnitState state = UnitState.Idle;
-        public bool isArcher;
+        public UnitStats stats;
+        public bool isArcher => stats != null && stats.unitClass == UnitClass.Archer;
 
         float seed;
         float baseY;
         Vector3 chargeTarget;
-        float chargeSpeed = 1.4f;  // 돌격은 걷기(advanceSpeed)보다 확실히 빠르게
-        float advanceSpeed = 0.5f; // 적이 강 한가운데까지 들어가는 데 약 6초
         float wadeHeight = -0.5f;
         RiverWater water;
 
         public System.Action<ToonUnit> OnSweptAway;
 
-        public void Init(Team t, UnitState s, RiverWater riverWater, bool archer)
+        public void Init(Team t, UnitState s, RiverWater riverWater, UnitStats unitStats)
         {
             team = t;
             state = s;
             water = riverWater;
-            isArcher = archer;
+            stats = unitStats;
             seed = Random.value;
             baseY = transform.position.y;
         }
@@ -89,7 +88,8 @@ namespace SalsuPrototype
                         baseY = p.y;
                         break;
                     }
-                    var stepA = flatA.normalized * Mathf.Min(advanceSpeed * Time.deltaTime, flatA.magnitude);
+                    // 강물을 헤치고 걷는다 (창병 기본값이면 약 0.5m/초, 강 한가운데까지 약 6초)
+                    var stepA = flatA.normalized * Mathf.Min(stats.WadingSpeed * Time.deltaTime, flatA.magnitude);
                     p.x += stepA.x;
                     p.z += stepA.z;
                     p.y = Mathf.Max(LowPolyTerrain.Height(p.x, p.z), wadeHeight) + Mathf.Abs(Mathf.Sin(t * 8f + seed * 6f)) * 0.03f;
@@ -103,7 +103,7 @@ namespace SalsuPrototype
                         state = UnitState.Arrived;
                         break;
                     }
-                    var step = flat.normalized * Mathf.Min(chargeSpeed * Time.deltaTime, flat.magnitude);
+                    var step = flat.normalized * Mathf.Min(stats.ChargeSpeed * Time.deltaTime, flat.magnitude);
                     p.x += step.x;
                     p.z += step.z;
                     p.y = LowPolyTerrain.Height(p.x, p.z) + Mathf.Abs(Mathf.Sin(t * 10f + seed * 6f)) * 0.05f;

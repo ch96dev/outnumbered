@@ -14,6 +14,10 @@ namespace SalsuPrototype
 
         // 둑이 되는 재료. [제안] 흙·나무·돌 모두 (둑·보에 흙, 돌, 나무 틀을 썼다). 스테이지별 재료는 M2에서 데이터로 정한다.
         public static bool IsDamMaterial(PlaceableKind kind) => IsStructure(kind);
+
+        // 부대 항목의 병종. 구조물 재료에는 쓰지 않는다.
+        public static UnitClass UnitClassOf(PlaceableKind kind) =>
+            kind == PlaceableKind.Archer ? UnitClass.Archer : UnitClass.Spearman;
     }
 
     // 배치할 수 있는 항목 정의. 나중에 ScriptableObject로 옮기기 쉽도록 데이터만 둔다.
