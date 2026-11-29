@@ -8,6 +8,7 @@ namespace SalsuPrototype.EditorTools
     // 전투 데이터 에셋을 코드 기본값으로 만든다.
     // - 병종 능력치: Resources/UnitStats/{병종}.asset
     // - 상성·지형 보정: Resources/CombatRules.asset
+    // - 구조물 수치: Resources/StructureStats/{종류}.asset (목책·말뚝·참호)
     // 이미 있는 에셋은 건드리지 않는다. 수치는 만든 뒤 인스펙터에서 고친다.
     public static class CombatDataAssetCreator
     {
@@ -24,6 +25,16 @@ namespace SalsuPrototype.EditorTools
                 string path = $"{unitFolder}/{c}.asset";
                 if (AssetDatabase.LoadAssetAtPath<UnitStats>(path) != null) continue;
                 AssetDatabase.CreateAsset(UnitStats.CreateDefault(c), path);
+                created++;
+            }
+
+            string structureFolder = $"{ResourcesFolder}/{StructureStats.ResourceFolder}";
+            Directory.CreateDirectory(structureFolder);
+            foreach (var t in StructureStats.WithStats)
+            {
+                string path = $"{structureFolder}/{t}.asset";
+                if (AssetDatabase.LoadAssetAtPath<StructureStats>(path) != null) continue;
+                AssetDatabase.CreateAsset(StructureStats.CreateDefault(t), path);
                 created++;
             }
 

@@ -57,9 +57,9 @@ namespace SalsuPrototype
     // 배치 방식: 혼합 (GDD [확정], 2026-11-28).
     // - 부대는 구역 안 아무 데나 놓는다. 자리는 방향·폭에 따라 돌아간 직사각형이고, 직사각형끼리 겹치면 안 된다.
     //   직사각형 둘레 8점이 모두 구역 안이어야 하고, 구역 종류(강가/숲)는 가운데로 정한다. 방향은 8방향(45도).
-    // - 구조물 재료는 0.5m 격자 칸에 놓는다. 지금은 강 칸에만 놓을 수 있다.
+    // - 구조물 재료·파기는 0.5m 격자 칸에 놓는다. 재료는 강 칸과 강가 땅 칸(부대 구역 안), 파기는 땅 칸에만.
     // - 부대 구역은 지형 정점 간격(0.5m) 타일로 칠해 이어진 면으로 보여 준다.
-    //   강 칸 격자는 구조물 재료를 골랐을 때만 보여 준다.
+    //   구조물 격자(강 칸 주황, 땅 칸 흰색)는 재료·파기를 골랐을 때만 보여 준다.
     public class PlacementLayout : MonoBehaviour
     {
         public const float DefaultYaw = 180f;
@@ -78,8 +78,8 @@ namespace SalsuPrototype
         Vector2 tileOrigin;
         readonly Dictionary<int, List<Vector2Int>> riverColumns = new Dictionary<int, List<Vector2Int>>();
 
-        GameObject groundOverlay, riverOverlay;
-        bool visible, structureGrid;
+        GameObject groundOverlay, riverOverlay, landOverlay;
+        bool visible, riverGrid, landGrid;
         MeshFilter hoverFilter;
         MeshRenderer hoverRenderer;
         Mesh hoverMesh;
@@ -155,7 +155,8 @@ namespace SalsuPrototype
             {
                 var c = WorldToCell(worldPoint);
                 var center = CellCenter(c);
-                var zone = zones.IsRiver(center) ? CellZone.River : CellZone.None;
+                // 강 칸, 아니면 강가 땅 칸(부대 구역과 같은 강가·숲)
+                var zone = zones.IsRiver(center) ? CellZone.River : TileZone(center.x, center.z);
                 slot = new PlacementSlot { position = OnGround(center), yaw = DefaultYaw, zone = zone, key = c, onGrid = true };
                 return true;
             }
@@ -273,13 +274,13 @@ namespace SalsuPrototype
         // 자리를 지형 위에 덮어 그릴 높이. 강 칸은 물 위로 보이도록 최소 높이를 둔다.
         static float DrapeY(float x, float z, CellZone zone)
         {
-            float h = LowPolyTerrain.Height(x, z);
+            float h = LowPolyTerrain.SurfaceHeight(x, z);
             if (zone == CellZone.River) h = Mathf.Max(h, RiverDrapeMin);
             return h + DrapeOffset;
         }
 
         // 화면에 보이는 배치 면의 높이: 지형 위에 덮은 구역·격자. 강에서는 물 위 최소 높이.
-        static float VisibleSurfaceY(float x, float z) => Mathf.Max(LowPolyTerrain.Height(x, z), RiverDrapeMin) + DrapeOffset;
+        static float VisibleSurfaceY(float x, float z) => Mathf.Max(LowPolyTerrain.SurfaceHeight(x, z), RiverDrapeMin) + DrapeOffset;
 
         // 마우스 광선이 지형에 닿은 점을 화면에 보이는 면 위의 점으로 옮긴다.
         // 강 칸 격자는 물 위에 그리는데 광선은 강바닥까지 내려가서 닿는다. 그대로 쓰면 깊이만큼
@@ -345,6 +346,19 @@ namespace SalsuPrototype
                     AppendGroundRect(Rect(new PlacementSlot { position = CellCenter(c), onGrid = true }), CellZone.River, OverlayLift, CellInset, rv, rt);
             riverOverlay = MakeOverlay("RiverCells", rv, new[] { rt }, LowPolyMaterials.GetTransparent(0xEF9F27, 0.4f));
 
+            // 강가 땅 칸 격자: 목책·말뚝·참호를 놓는 칸. 부대 구역(강가·숲) 안의 칸
+            var lv = new List<Vector3>();
+            var lt = new List<int>();
+            int cols = Mathf.RoundToInt(LowPolyTerrain.SizeX / cellSize), rows = Mathf.RoundToInt(LowPolyTerrain.SizeZ / cellSize);
+            for (int i = 0; i < cols; i++)
+            for (int j = 0; j < rows; j++)
+            {
+                var center = CellCenter(new Vector2Int(i, j));
+                if (zones.IsRiver(center) || TileZone(center.x, center.z) == CellZone.None) continue;
+                AppendGroundRect(Rect(new PlacementSlot { position = center, onGrid = true }), CellZone.Bank, OverlayLift + 0.01f, CellInset, lv, lt);
+            }
+            landOverlay = MakeOverlay("LandCells", lv, new[] { lt }, LowPolyMaterials.GetTransparent(0xFFFFFF, 0.22f));
+
             ApplyVisibility();
         }
 
@@ -407,6 +421,33 @@ namespace SalsuPrototype
             Flat(a.position - b.position).sqrMagnitude < 1e-6f && Mathf.Approximately(a.yaw, b.yaw)
             && a.Columns == b.Columns && a.zone == b.zone && a.onGrid == b.onGrid;
 
+        // 땅 칸 하나를 지형에 맞춰 덮는 면 (판 칸 표시 등). lift는 구역 덮개 위로 띄울 높이.
+        // 칸마다 한 번만 만들어 재사용한다 (드래그로 다시 판정할 때마다 메시가 쌓이지 않게).
+        readonly Dictionary<Vector2Int, Mesh> cellSurfaces = new Dictionary<Vector2Int, Mesh>();
+
+        // 칸 네 모서리를 지형 정점에 맞추고 대각선도 지형 삼각형(p00-p11)과 같게 둬서, 면이 지형과 나란히 놓인다
+        // (구조물 칸과 지형 타일이 같은 0.5m 격자라 가능하다). 덕분에 얇게 띄워도 지형이나 격자 표시가 뚫고 나오지 않는다.
+        public Mesh CellSurfaceMesh(Vector2Int cell, float lift)
+        {
+            if (cellSurfaces.TryGetValue(cell, out var cached)) return cached;
+            float x0 = gridOrigin.x + cell.x * cellSize, z0 = gridOrigin.y + cell.y * cellSize;
+            float x1 = x0 + cellSize, z1 = z0 + cellSize;
+            var verts = new List<Vector3>
+            {
+                new Vector3(x0, DrapeY(x0, z0, CellZone.Bank) + lift, z0),
+                new Vector3(x0, DrapeY(x0, z1, CellZone.Bank) + lift, z1),
+                new Vector3(x1, DrapeY(x1, z1, CellZone.Bank) + lift, z1),
+                new Vector3(x1, DrapeY(x1, z0, CellZone.Bank) + lift, z0),
+            };
+            var tris = new List<int> { 0, 1, 2, 0, 2, 3 };
+            var mesh = new Mesh { name = "CellSurface" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            cellSurfaces[cell] = mesh;
+            return mesh;
+        }
+
         // 마우스 아래 자리 강조: 부대는 직사각형, 구조물은 칸. 흰색 = 가능, 빨간색 = 불가.
         public void ShowHover(PlacementSlot? slot, bool ok)
         {
@@ -443,18 +484,20 @@ namespace SalsuPrototype
             if (!on) ShowHover(null, false);
         }
 
-        // 강 칸 격자를 보여 줄지 (구조물 재료를 골랐을 때)
-        public void ShowStructureGrid(bool on)
+        // 구조물 격자를 보여 줄지. river = 강 칸(재료), land = 강가 땅 칸(재료·파기)
+        public void ShowStructureGrid(bool river, bool land)
         {
-            if (structureGrid == on) return;
-            structureGrid = on;
+            if (riverGrid == river && landGrid == land) return;
+            riverGrid = river;
+            landGrid = land;
             ApplyVisibility();
         }
 
         void ApplyVisibility()
         {
             if (groundOverlay != null) groundOverlay.SetActive(visible);
-            if (riverOverlay != null) riverOverlay.SetActive(visible && structureGrid);
+            if (riverOverlay != null) riverOverlay.SetActive(visible && riverGrid);
+            if (landOverlay != null) landOverlay.SetActive(visible && landGrid);
         }
     }
 }

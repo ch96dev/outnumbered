@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 922deeaff41a42243b3fecb6e4ea2ebe, type: 3}
+  m_Name: Stakes
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StructureStats
+  type: 2
+  displayName: "\uB9D0\uB69D"
+  minCells: 1
+  blocksMovement: 0
+  healthPerCell: 0
+  infantryMove: 0.5
+  cavalryMove: 0.5
+  cavalryCannotCross: 0
+  cavalryChargeDamage: 25

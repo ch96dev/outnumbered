@@ -5,15 +5,19 @@ using UnityEngine;
 namespace SalsuPrototype
 {
     // 배치 항목 종류. 흙·나무·돌은 구조물 재료다 (GDD [확정]: 구조물은 역사에서 쓴 재료로 만든다).
-    public enum PlaceableKind { Archer, Spearman, Earth, Wood, Stone }
+    // 파기는 재료 없이 땅을 파는 항목이다 (판 칸이 이어지면 참호).
+    public enum PlaceableKind { Archer, Spearman, Earth, Wood, Stone, Dig }
 
     public static class Placeables
     {
-        public static bool IsStructure(PlaceableKind kind) =>
+        public static bool IsMaterial(PlaceableKind kind) =>
             kind == PlaceableKind.Earth || kind == PlaceableKind.Wood || kind == PlaceableKind.Stone;
 
+        // 격자 칸에 놓는 항목 (재료와 파기)
+        public static bool IsStructure(PlaceableKind kind) => IsMaterial(kind) || kind == PlaceableKind.Dig;
+
         // 둑이 되는 재료. [제안] 흙·나무·돌 모두 (둑·보에 흙, 돌, 나무 틀을 썼다). 스테이지별 재료는 M2에서 데이터로 정한다.
-        public static bool IsDamMaterial(PlaceableKind kind) => IsStructure(kind);
+        public static bool IsDamMaterial(PlaceableKind kind) => IsMaterial(kind);
 
         // 부대 항목의 병종. 구조물 재료에는 쓰지 않는다.
         public static UnitClass UnitClassOf(PlaceableKind kind) =>
@@ -42,11 +46,12 @@ namespace SalsuPrototype
         }
     }
 
-    // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명), 재료는 한 칸에 블록 하나.
+    // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명), 재료·파기는 한 칸.
     public class Placement
     {
         public PlaceableDef def;
         public PlacementSlot slot;
+        public StructureType structure;   // 재료·파기 칸이 모양으로 이룬 구조물 (아직 아니면 None)
         public readonly List<GameObject> models = new List<GameObject>();
         public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 화살표
         public bool IsStructure => Placeables.IsStructure(def.kind);
@@ -55,12 +60,13 @@ namespace SalsuPrototype
     }
 
     // 준비 단계의 배치 입력과 규칙. 자리 계산은 PlacementLayout(혼합 방식)에 맡긴다.
-    // - 숫자키 1~5 또는 UI 버튼으로 항목 선택
+    // - 숫자키 1~6 또는 UI 버튼으로 항목 선택
     // - 좌클릭: 배치 / 놓아 둔 자리를 좌클릭: 취소(군량 환불)
     // - 좌클릭 드래그: 지나간 곳에 고른 항목을 계속 놓는다. 놓아 둔 자리에서 시작하면 지나간 곳을 지운다
     // - R: 다음에 놓을 부대의 방향 돌리기. 놓아 둔 부대 위에서 누르면 그 부대를 돌린다
     // - F: 부대 폭 바꾸기. 놓아 둔 부대 위에서 누르면 그 부대를 바꾼다
     // - 재료가 강을 가로질러 끝까지 이어지면 그 줄이 둑이 된다 (가장 상류의 한 줄)
+    // - 강가 땅 칸: 나무가 빈틈없이 이어지면 목책, 띄어 놓으면 말뚝, 판 칸이 이어지면 참호 (StructureShapes)
     public class PlacementController : MonoBehaviour
     {
         public int budget = 300;
@@ -71,6 +77,7 @@ namespace SalsuPrototype
             new PlaceableDef("흙", PlaceableKind.Earth, 5, 0x7B5B3A),
             new PlaceableDef("나무", PlaceableKind.Wood, 6, 0xB08850),
             new PlaceableDef("돌", PlaceableKind.Stone, 8, 0x9C9C88),
+            new PlaceableDef("파기", PlaceableKind.Dig, 3, 0x6B5038),
         };
 
         public int SelectedIndex { get; private set; }
@@ -156,7 +163,7 @@ namespace SalsuPrototype
         {
             if (!Active) return;
 
-            for (int i = 0; i < catalog.Count && i < 5; i++)
+            for (int i = 0; i < catalog.Count && i < 6; i++)
                 if (InputCompat.KeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
 
             var mouse = InputCompat.MousePosition;
@@ -181,7 +188,7 @@ namespace SalsuPrototype
 
             var def = catalog[SelectedIndex];
             bool structure = Placeables.IsStructure(def.kind);
-            layout.ShowStructureGrid(structure);
+            layout.ShowStructureGrid(Placeables.IsMaterial(def.kind), structure);
 
             if (!ground.HasValue || !layout.TrySnap(ground.Value, def.kind, out var slot))
             {
@@ -238,10 +245,23 @@ namespace SalsuPrototype
         {
             if (Placeables.IsStructure(def.kind))
             {
-                var cells = layout.RiverCellsInColumn(slot.key.x);
-                int filled = 0;
-                foreach (var c in cells) if (placements.Exists(p => p.IsStructure && p.slot.key == c)) filled++;
-                return $"{def.displayName} · 군량 {def.cost} · 강을 가로질러 끝까지 이으면 둑이 돼요 (이 줄 {filled}/{cells.Count}칸) · 드래그로 이어 놓기";
+                string head = $"{def.displayName} · 군량 {def.cost}";
+                if (slot.zone == CellZone.River)
+                {
+                    var cells = layout.RiverCellsInColumn(slot.key.x);
+                    int filled = 0;
+                    foreach (var c in cells) if (placements.Exists(p => p.IsStructure && p.slot.key == c)) filled++;
+                    return $"{head} · 강을 가로질러 끝까지 이으면 둑이 돼요 (이 줄 {filled}/{cells.Count}칸) · 드래그로 이어 놓기";
+                }
+                switch (def.kind)
+                {
+                    case PlaceableKind.Wood:
+                        return $"{head} · 빈틈없이 {StructureStats.Get(StructureType.Palisade).minCells}칸 이상 이으면 목책, 띄어 놓으면 말뚝 · 드래그로 이어 놓기";
+                    case PlaceableKind.Dig:
+                        return $"{head} · 판 칸을 {StructureStats.Get(StructureType.Trench).minCells}칸 이상 이으면 참호 · 드래그로 이어 파기";
+                    default:
+                        return $"{head} · 강가 땅에서는 아직 구조물이 되지 않아요 (재료 더미)";
+                }
             }
             if (slot.zone == CellZone.Forest)
                 return Placeables.IsAmbushIn(def.kind, slot.zone)
@@ -251,7 +271,7 @@ namespace SalsuPrototype
         }
 
         string PlacedHint(Placement p) => p.IsStructure
-            ? $"{p.def.displayName} 배치됨{(damColumn == p.slot.key.x ? " (둑)" : "")} · 다시 클릭하면 취소, 여기서 드래그하면 지우기"
+            ? $"{p.def.displayName} {(p.def.kind == PlaceableKind.Dig ? "판 칸" : "배치됨")}{(p.structure != StructureType.None ? $" ({StructureStats.NameOf(p.structure)})" : "")} · 다시 클릭하면 취소, 여기서 드래그하면 지우기"
             : $"{p.def.displayName} 배치됨 · 방향 {PlacementLayout.DirectionName(p.slot.yaw)} (R) · 폭 {SquadFormation.WidthName(p.slot.Columns)} (F) · 다시 클릭하면 취소";
 
         // ---------- 부대 방향·폭 ----------
@@ -313,19 +333,102 @@ namespace SalsuPrototype
 
         // ---------- 구조물 재료와 둑 ----------
 
-        // 강 칸에 놓는 재료 블록. 강바닥에서 물 위까지 쌓인 모양.
-        GameObject CreateMaterialBlock(PlaceableDef def, PlacementSlot slot)
+        // 칸 하나의 모형. 강 칸은 재료 블록, 땅 칸은 이룬 구조물(목책·말뚝·참호) 모양.
+        GameObject CreateStructureModel(PlaceableDef def, PlacementSlot slot, StructureType type)
+        {
+            var root = new GameObject($"Structure_{def.kind}_{type}");
+            root.transform.SetParent(transform, false);
+            var c = slot.position;
+            float cell = layout.cellSize;
+
+            if (slot.zone == CellZone.River)
+            {
+                // 강바닥에서 물 위까지 쌓인 재료
+                float bottom = c.y - 0.05f, top = Mathf.Max(water != null ? water.baseLevel + 0.3f : 0.05f, c.y + 0.2f);
+                Block(root, new Vector3(c.x, (bottom + top) * 0.5f, c.z), new Vector3(cell * 0.88f, top - bottom, cell * 0.88f), Quaternion.identity, def.color);
+                return root;
+            }
+
+            switch (def.kind)
+            {
+                case PlaceableKind.Wood when type == StructureType.Palisade:
+                {
+                    // 목책: 칸을 꽉 채운 나무 벽. 이웃 칸과 이어져 한 줄의 벽이 된다. 위에 뾰족한 기둥 끝 4개
+                    float y = LowPolyTerrain.Height(c.x, c.z);
+                    Block(root, new Vector3(c.x, y + 0.3f, c.z), new Vector3(cell, 0.65f, cell), Quaternion.identity, 0x7A5A36);
+                    for (int i = 0; i < 2; i++)
+                    for (int j = 0; j < 2; j++)
+                        Block(root, new Vector3(c.x + (i - 0.5f) * cell * 0.5f, y + 0.66f, c.z + (j - 0.5f) * cell * 0.5f),
+                            new Vector3(0.1f, 0.1f, 0.1f), Quaternion.Euler(45f, 0f, 45f), 0x8B6B42);
+                    break;
+                }
+                case PlaceableKind.Wood:
+                    // 말뚝: 끝을 적 쪽(-z) 위로 향해 비스듬히 박은 뾰족한 나무 3개. 뿌리는 칸 뒤쪽(+z)
+                    for (int i = 0; i < 3; i++)
+                    {
+                        const float length = 0.55f, tilt = 50f;
+                        float x = c.x + (i - 1) * cell * 0.32f;
+                        float baseZ = c.z + cell * 0.3f + ((i & 1) == 0 ? 0f : -0.06f);
+                        float y = LowPolyTerrain.Height(x, baseZ);
+                        float half = length * 0.5f;
+                        var center = new Vector3(x, y + Mathf.Sin(tilt * Mathf.Deg2Rad) * half, baseZ - Mathf.Cos(tilt * Mathf.Deg2Rad) * half);
+                        Block(root, center, new Vector3(0.06f, 0.06f, length), Quaternion.Euler(tilt, 0f, 0f), def.color);
+                    }
+                    break;
+                case PlaceableKind.Dig:
+                {
+                    // 판 자리: 지형을 따라 덮은 어두운 면. 참호는 더 짙고, 파낸 흙이 뒤쪽(+z)에 낮게 쌓인다
+                    bool trench = type == StructureType.Trench;
+                    var surface = new GameObject("DugCell");
+                    surface.transform.SetParent(root.transform, false);
+                    surface.AddComponent<MeshFilter>().sharedMesh = layout.CellSurfaceMesh(slot.key, 0.06f);   // 땅 칸 격자 표시보다 위
+                    var mr = surface.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = LowPolyMaterials.Get(trench ? 0x3E2E1Eu : def.color);
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if (trench)
+                    {
+                        float bz = c.z + cell * 0.45f;
+                        Block(root, new Vector3(c.x, LowPolyTerrain.Height(c.x, bz) + 0.08f, bz), new Vector3(cell, 0.16f, cell * 0.22f), Quaternion.identity, 0x7B5B3A);
+                    }
+                    break;
+                }
+                default:
+                    // 흙·돌 더미 (땅에서는 아직 구조물이 아님)
+                    Block(root, new Vector3(c.x, c.y + 0.1f, c.z), new Vector3(cell * 0.7f, 0.2f, cell * 0.7f), Quaternion.identity, def.color);
+                    break;
+            }
+            return root;
+        }
+
+        static void Block(GameObject parent, Vector3 position, Vector3 scale, Quaternion rotation, uint color)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = $"Material_{def.kind}";
             Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(transform, false);
-            float bottom = slot.position.y - 0.05f, top = Mathf.Max(water != null ? water.baseLevel + 0.3f : 0.05f, slot.position.y + 0.2f);
-            go.transform.position = new Vector3(slot.position.x, (bottom + top) * 0.5f, slot.position.z);
-            float w = layout.cellSize * 0.88f;
-            go.transform.localScale = new Vector3(w, top - bottom, w);
-            go.GetComponent<MeshRenderer>().sharedMaterial = LowPolyMaterials.Get(def.color);
-            return go;
+            go.transform.SetParent(parent.transform, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.transform.localScale = scale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = LowPolyMaterials.Get(color);
+        }
+
+        // 재료·파기를 놓거나 뺀 뒤: 땅 칸의 모양을 다시 판정하고, 강의 둑을 다시 찾는다.
+        void RefreshStructures()
+        {
+            var land = new Dictionary<Vector2Int, PlaceableKind>();
+            foreach (var p in placements)
+                if (p.IsStructure && p.slot.zone != CellZone.River) land[p.slot.key] = p.def.kind;
+            var shapes = StructureShapes.Classify(land);
+
+            foreach (var p in placements)
+            {
+                if (!p.IsStructure || p.slot.zone == CellZone.River) continue;
+                var type = shapes.TryGetValue(p.slot.key, out var t) ? t : StructureType.None;
+                if (type == p.structure && p.models.Count > 0) continue;
+                p.structure = type;
+                foreach (var m in p.models) if (m != null) Destroy(m);
+                p.models.Clear();
+                p.models.Add(CreateStructureModel(p.def, p.slot, type));
+            }
+            RefreshDam();
         }
 
         // 강을 가로질러 끝까지 재료로 채운 열을 찾아 둑으로 만든다. 여러 열이 차 있으면 가장 상류(-x)의 한 줄.
@@ -333,7 +436,7 @@ namespace SalsuPrototype
         {
             int? found = null;
             var columnsWithMaterial = new SortedSet<int>();
-            foreach (var p in placements) if (p.IsStructure) columnsWithMaterial.Add(p.slot.key.x);
+            foreach (var p in placements) if (p.IsStructure && p.slot.zone == CellZone.River) columnsWithMaterial.Add(p.slot.key.x);
             foreach (int col in columnsWithMaterial)
             {
                 var cells = layout.RiverCellsInColumn(col);
@@ -344,7 +447,11 @@ namespace SalsuPrototype
                 if (full) { found = col; break; }
             }
             if (found == damColumn) return;
+            SetDamColumn(found);
+        }
 
+        void SetDamColumn(int? found)
+        {
             bool had = damColumn.HasValue;
             if (had) dam.Clear();
             damColumn = found;
@@ -360,8 +467,12 @@ namespace SalsuPrototype
             }
             // 둑이 된 줄의 재료 블록은 둑 모형으로 바꿔 보여 준다.
             foreach (var p in placements)
-                if (p.IsStructure)
-                    foreach (var m in p.models) if (m != null) m.SetActive(p.slot.key.x != damColumn);
+            {
+                if (!p.IsStructure || p.slot.zone != CellZone.River) continue;
+                bool inDam = p.slot.key.x == damColumn;
+                p.structure = inDam ? StructureType.Dam : StructureType.None;
+                foreach (var m in p.models) if (m != null) m.SetActive(!inDam);
+            }
         }
 
         // ---------- 배치·취소 ----------
@@ -371,8 +482,11 @@ namespace SalsuPrototype
         {
             if (placements.Exists(p => layout.Overlaps(p.slot, slot))) return "이미 배치된 자리와 겹쳐요";
             if (def.cost > Remaining) return "군량이 부족해요";
+            if (def.kind == PlaceableKind.Dig)
+                return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null
+                    : slot.zone == CellZone.River ? "강은 팔 수 없어요" : "여기는 팔 수 없어요 (강가 땅 칸에만)";
             if (Placeables.IsStructure(def.kind))
-                return slot.zone == CellZone.River ? null : "재료는 지금 강 칸(주황)에만 놓을 수 있어요";
+                return slot.zone != CellZone.None ? null : "재료는 강 칸(주황)과 강가 땅 칸(흰색)에만 놓을 수 있어요";
             return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null : "여기엔 부대를 둘 수 없어요";
         }
 
@@ -384,7 +498,8 @@ namespace SalsuPrototype
             var p = new Placement { def = def, slot = slot };
             if (p.IsStructure)
             {
-                p.models.Add(CreateMaterialBlock(def, slot));
+                // 땅 칸의 모형은 RefreshStructures가 모양을 판정한 뒤 만든다.
+                if (slot.zone == CellZone.River) p.models.Add(CreateStructureModel(def, slot, StructureType.None));
             }
             else
             {
@@ -396,7 +511,7 @@ namespace SalsuPrototype
             }
             placements.Add(p);
             Spent += def.cost;
-            if (p.IsStructure) RefreshDam();
+            if (p.IsStructure) RefreshStructures();
             return true;
         }
 
@@ -410,7 +525,7 @@ namespace SalsuPrototype
             foreach (var go in p.models) if (go != null) Destroy(go);
             if (p.arrow != null) Destroy(p.arrow);
             Spent -= p.def.cost;
-            if (p.IsStructure) RefreshDam();
+            if (p.IsStructure) RefreshStructures();
         }
 
         public void ClearAll()

@@ -41,6 +41,23 @@ namespace SalsuPrototype
             return y;
         }
 
+        // 화면에 그려진 지형 메시 위의 높이. Height()는 점마다 잡음(Hash)이 들어가서 정점 사이에서는 메시와 다르다.
+        // 지형 위에 얇게 덮는 표시(구역·격자·판 칸)는 이 값을 써야 지형이 뚫고 나오거나 표시가 떠 보이지 않는다.
+        // 메시 삼각형 나누기(p00-p01-p11, p00-p11-p10)와 똑같이 보간한다.
+        public static float SurfaceHeight(float x, float z)
+        {
+            float dx = SizeX / SegX, dz = SizeZ / SegZ;
+            float x0 = -SizeX * 0.5f, z0 = -SizeZ * 0.5f;
+            int i = Mathf.Clamp(Mathf.FloorToInt((x - x0) / dx), 0, SegX - 1);
+            int j = Mathf.Clamp(Mathf.FloorToInt((z - z0) / dz), 0, SegZ - 1);
+            float ax = x0 + i * dx, az = z0 + j * dz;
+            float u = Mathf.Clamp01((x - ax) / dx), v = Mathf.Clamp01((z - az) / dz);
+            float h00 = Height(ax, az), h10 = Height(ax + dx, az), h01 = Height(ax, az + dz), h11 = Height(ax + dx, az + dz);
+            return v >= u
+                ? h00 + (h11 - h01) * u + (h01 - h00) * v
+                : h00 + (h10 - h00) * u + (h11 - h10) * v;
+        }
+
         void Awake() => Build();
 
         public void Build()

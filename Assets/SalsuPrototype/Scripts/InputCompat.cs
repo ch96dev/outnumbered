@@ -57,6 +57,7 @@ namespace SalsuPrototype
                 case KeyCode.Alpha3: return kb.digit3Key.wasPressedThisFrame;
                 case KeyCode.Alpha4: return kb.digit4Key.wasPressedThisFrame;
                 case KeyCode.Alpha5: return kb.digit5Key.wasPressedThisFrame;
+                case KeyCode.Alpha6: return kb.digit6Key.wasPressedThisFrame;
                 case KeyCode.Space: return kb.spaceKey.wasPressedThisFrame;
                 case KeyCode.Return: return kb.enterKey.wasPressedThisFrame;
                 case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;

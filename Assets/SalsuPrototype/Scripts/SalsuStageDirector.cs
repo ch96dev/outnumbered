@@ -387,7 +387,7 @@ namespace SalsuPrototype
             GUI.Label(new Rect(Screen.width - 260, 12, 250, 30), $"군량 {placement.Remaining} / {placement.budget}", label);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
-                ? "1~5로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
+                ? "1~6으로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
                 : placement.Hint;
             GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
 
