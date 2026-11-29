@@ -56,6 +56,28 @@ namespace SalsuPrototype
         [Tooltip("이 각도 안이면 정면, 180에서 이만큼 안이면 후방 (도)")]
         public float frontHalfAngle = 60f;
 
+        [Header("부대 행동 (상태 머신)")]
+        [Tooltip("자리 지킴 (GDD [확정]): 배치한 자리에서 이 거리(m) 안으로 들어온 적에게만 나가 싸우고, 적이 없으면 자리로 돌아간다")]
+        public float leashRadius = 4f;
+        [Tooltip("근접 병종이 맞닿았다고 볼 진형 끝 사이 거리 = 사거리 × 이 값 (m)")]
+        public float meleeReachScale = 0.25f;
+        [Tooltip("적을 다시 찾는 간격 (초)")]
+        public float seekInterval = 0.25f;
+
+        [Header("사기")]
+        [Tooltip("받은 피해 1당 깎이는 사기")]
+        public float moraleLossPerDamage = 1f;
+        [Tooltip("측면을 맞으면 사기 손실에 (1 + 이 값)을 곱한다")]
+        public float sideMoraleBonus = 0.5f;
+        [Tooltip("후방을 맞으면 사기 손실에 (1 + 이 값)을 곱한다")]
+        public float rearMoraleBonus = 1f;
+        [Tooltip("가까운 아군 부대가 무너지거나 전멸하면 한 번 깎이는 사기")]
+        public float allyBreakMoraleLoss = 20f;
+        [Tooltip("위 손실을 받는 거리 (m)")]
+        public float allyBreakRadius = 5f;
+        [Tooltip("도주 속도 = 이동 속도 × 이 값")]
+        public float fleeSpeedFactor = 1.5f;
+
         [Header("병종 상성")]
         public List<ClassMatchup> matchups = new List<ClassMatchup>();
 

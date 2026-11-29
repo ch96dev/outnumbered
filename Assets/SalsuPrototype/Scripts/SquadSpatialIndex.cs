@@ -87,7 +87,7 @@ namespace SalsuPrototype
         public static Squad Nearest(Vector3 center, float radius, System.Predicate<Squad> filter = null) =>
             NearestCore(center, radius, null, filter);
 
-        // 적 부대 찾기: from과 다른 편이고, 아직 싸울 수 있는 부대 중 가장 가까운 것 (없으면 null).
+        // 적 부대 찾기: from과 다른 편이고, 아직 싸울 수 있고, 숨어 있지 않은 부대 중 가장 가까운 것 (없으면 null).
         // 매 프레임 많이 부르므로 필터 함수를 만들지 않는다.
         public static Squad NearestEnemy(Squad from, float radius) => NearestCore(from.position, radius, from, null);
 
@@ -107,7 +107,7 @@ namespace SalsuPrototype
                     float dx = s.position.x - center.x, dz = s.position.z - center.z;
                     float d2 = dx * dx + dz * dz;
                     if (d2 > best2) continue;
-                    if (enemyOf != null && (s.team == enemyOf.team || !s.IsAlive)) continue;
+                    if (enemyOf != null && (s.team == enemyOf.team || !s.IsAlive || s.hidden)) continue;
                     if (filter != null && !filter(s)) continue;
                     best2 = d2;
                     best = s;

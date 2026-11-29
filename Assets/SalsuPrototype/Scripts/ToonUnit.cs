@@ -27,8 +27,33 @@ namespace SalsuPrototype
 
         public void Sweep() => swept = true;
 
+        // 쓰러진다 (부대가 피해를 입어 병사 모델이 줄 때, 전멸할 때). 부대에서 빠져 혼자 넘어지고 잠시 뒤 사라진다.
+        // 래그돌은 나중에 (GDD: 쓰러질 때와 휩쓸릴 때만 사용).
+        public void Fall()
+        {
+            if (fallen || swept) return;
+            fallen = true;
+            fallAxis = Quaternion.Euler(0f, seed * 360f, 0f) * Vector3.right;
+            Destroy(gameObject, 3f);
+        }
+
+        bool fallen;
+        float fallAngle;
+        Vector3 fallAxis;
+
         void Update()
         {
+            if (fallen)
+            {
+                if (fallAngle < 90f)
+                {
+                    float d = Mathf.Min(240f * Time.deltaTime, 90f - fallAngle);
+                    fallAngle += d;
+                    transform.Rotate(fallAxis, d, Space.World);
+                }
+                else transform.position += Vector3.down * 0.08f * Time.deltaTime;   // 천천히 땅에 묻힌다
+                return;
+            }
             if (squad == null) return;
             float t = Time.time;
             var p = transform.position;
@@ -61,9 +86,12 @@ namespace SalsuPrototype
 
             bool moving = squad.IsMoving || dist > 0.05f;
             float ground = Mathf.Max(LowPolyTerrain.Height(p.x, p.z), squad.floorY);
-            float bob = moving
-                ? Mathf.Abs(Mathf.Sin(t * (squad.state == SquadState.Charging ? 10f : 8f) + seed * 6f)) * (squad.state == SquadState.Charging ? 0.05f : 0.03f)
-                : Mathf.Sin(t * 6f + seed * 10f) * 0.02f;
+            bool fast = squad.state == SquadState.Charging || squad.state == SquadState.Flee;
+            float bob = squad.state == SquadState.Attack
+                ? Mathf.Abs(Mathf.Sin(t * 7f + seed * 9f)) * 0.06f   // 싸우는 동안 들썩인다 (공격 연출 자리)
+                : moving
+                    ? Mathf.Abs(Mathf.Sin(t * (fast ? 10f : 8f) + seed * 6f)) * (fast ? 0.05f : 0.03f)
+                    : Mathf.Sin(t * 6f + seed * 10f) * 0.02f;
             p.y = ground + bob;
             transform.SetPositionAndRotation(p, Quaternion.RotateTowards(transform.rotation, Quaternion.Euler(0f, squad.yaw, 0f), 360f * Time.deltaTime));
         }

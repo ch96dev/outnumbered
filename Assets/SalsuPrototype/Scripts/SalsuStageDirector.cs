@@ -41,6 +41,8 @@ namespace SalsuPrototype
 
         readonly List<Squad> wading = new List<Squad>();        // 강을 건너는 적 부대
         readonly List<Squad> ambushSquads = new List<Squad>();  // 숲 복병 부대
+        readonly HashSet<Squad> chargeOrdered = new HashSet<Squad>();
+        readonly List<Squad> allSquads = new List<Squad>();    // 양쪽 모든 부대 (휩쓸림 판정)
         int wadingTotal;   // 강을 건너는 적 병사 모델 수 (화면 문구는 병사 수로 센다)
         int sweptCount;
         string message = "";
@@ -216,7 +218,13 @@ namespace SalsuPrototype
                 go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
                 models.Add(go);
             }
-            return Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(suiSoldierClass), center, 0f, EnemyColumns, models);
+            var squad = Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(suiSoldierClass), center, 0f, EnemyColumns, models);
+            // 기본은 예비대: 제자리에 있다가 공격받으면 맞선다 (2026-11-29 사용자 결정. 나중에 함께 돌격으로 바꿀 수 있음).
+            // 도하 부대는 SpawnWadingEnemies에서 공격형으로 바꾼다.
+            squad.holdUntilAttacked = true;
+            allSquads.Add(squad);
+            squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
+            return squad;
         }
 
         void SpawnFarBankEnemies()
@@ -224,7 +232,8 @@ namespace SalsuPrototype
             foreach (float sx in farBankSquadX) SpawnEnemySquad(new Vector3(sx + 0.45f, 0f, -3.55f));
         }
 
-        // 도하 부대는 건너편 강가에서 출발해 강 한가운데로 걸어 들어간다.
+        // 도하 부대는 건너편 강가에서 출발해, 멈추지 않고 가장 가까운 아군에게 강을 건너온다 (적군은 공격형, 2026-11-29 사용자 결정).
+        // 강에 있는 몇 초 사이에 둑을 무너뜨려야 휩쓸 수 있다.
         void SpawnWadingEnemies()
         {
             wadingTotal = 0;
@@ -232,7 +241,8 @@ namespace SalsuPrototype
             {
                 float x = sx + 0.45f;
                 var squad = SpawnEnemySquad(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x) - 2.6f));
-                squad.Advance(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x)), SquadState.Wading, wadingY);
+                squad.holdUntilAttacked = false;
+                squad.aggressive = true;
                 squad.OnMemberSweptAway = _ => sweptCount++;
                 wading.Add(squad);
                 wadingTotal += squad.members.Count;
@@ -255,15 +265,21 @@ namespace SalsuPrototype
                 var squad = Squad.Create(SquadsRoot, Team.Goguryeo, UnitStats.Get(Placeables.UnitClassOf(p.def.kind)),
                     p.slot.position, p.slot.yaw, p.slot.Columns, p.models);
                 if (squad.IsArcher) archers.Add(squad);
-                if (p.IsAmbush) ambushSquads.Add(squad);
+                allSquads.Add(squad);
+            squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
+                if (p.IsAmbush)
+                {
+                    squad.hidden = true;   // 숨은 복병은 적이 노리지 않는다. 자리 둘레로 적이 오거나 돌격 명령을 받으면 드러난다
+                    ambushSquads.Add(squad);
+                }
             }
 
             SpawnWadingEnemies();
             volley.Setup(archers);
             phase = Phase.Crossing;
             message = dam.IsBuilt
-                ? "적이 강으로 들어서고 있어요. 한가운데까지 들어왔을 때 둑을 무너뜨리세요."
-                : "둑 없이 시작했어요. 수공을 쓸 수 없어요. (전투 계산은 다음 단계에서 붙여요)";
+                ? "적이 강으로 다가오고 있어요. 모두 강에 들어왔을 때 둑을 무너뜨리세요."
+                : "둑 없이 시작했어요. 수공을 쓸 수 없어요.";
         }
 
         public void BreakDam()
@@ -273,8 +289,8 @@ namespace SalsuPrototype
             volley.Stop();
             phase = Phase.Flooding;
             int inRiver = 0;
-            foreach (var s in wading) if (s.state == SquadState.Wading) inRiver += s.members.Count;
-            message = inRiver == wadingTotal
+            foreach (var s in wading) if (InRiver(s)) inRiver += s.members.Count;
+            message = wading.TrueForAll(s => !s.IsAlive || InRiver(s)) && wading.Exists(InRiver)
                 ? "완벽한 타이밍! 물길이 하류로 쏟아집니다."
                 : $"둑이 무너졌어요. 강에 들어온 적은 {inRiver}명이에요.";
         }
@@ -291,24 +307,33 @@ namespace SalsuPrototype
 
             if (phase == Phase.Crossing)
             {
-                if (dam.IsBuilt && message.StartsWith("적이") && wading.TrueForAll(s => s.state == SquadState.Wading))
-                    message = "지금이에요! 적이 모두 강 한가운데에 있어요. Space로 둑을 무너뜨리세요.";
+                // 적이 강을 지나가는 동안 둑 타이밍을 알려 준다.
+                if (dam.IsBuilt)
+                {
+                    bool allIn = wading.Exists(InRiver) && wading.TrueForAll(s => !s.IsAlive || InRiver(s));
+                    bool crossed = wading.Exists(s => s.IsAlive && s.position.z > LowPolyTerrain.RiverCenter(s.position.x) + LowPolyTerrain.RiverHalfWidth);
+                    if (allIn) message = "지금이에요! 적이 모두 강에 들어왔어요. Space로 둑을 무너뜨리세요.";
+                    else if (crossed) message = "적이 강을 건너왔어요. 지금 둑을 무너뜨리면 강에 남은 적만 휩쓸려요.";
+                }
                 return;
             }
 
             // 홍수 물마루가 지나간 곳의 도하 병력은 휩쓸린다.
             // 늦게 강에 들어온 적도 물마루가 이미 지나갔으므로 들어오는 즉시 휩쓸린다.
             float front = water.FrontX;
-            foreach (var s in wading)
-                // 둑은 강 어디에나 쌓을 수 있으므로, 둑보다 상류에 있는 적은 물마루에 휩쓸리지 않는다.
-                if (s.state == SquadState.Wading && s.position.x > dam.damX - layout.cellSize * 0.5f && front > s.position.x - 0.5f)
+            // 강물 안에서 싸우던 부대도, 강에 들어간 아군 부대도 휩쓸린다.
+            foreach (var s in allSquads)
+                // 둑은 강 어디에나 쌓을 수 있으므로, 둑보다 상류에 있는 부대는 물마루에 휩쓸리지 않는다.
+                if (s != null && s.IsAlive && CombatRules.TerrainAt(s.position.x, s.position.z) == BattleTerrain.River
+                    && s.position.x > dam.damX - layout.cellSize * 0.5f && front > s.position.x - 0.5f)
                     s.Sweep();
 
             // 물마루가 가까이 온 복병 부대부터 강가로 돌격한다.
             // 같은 줄(x가 가까운) 앞에 다른 복병 부대가 있으면 그만큼 뒤에 서서 강가에서 겹치지 않게 한다.
             foreach (var s in ambushSquads)
             {
-                if (s.state != SquadState.Idle || front < s.position.x - ambushTriggerDistance) continue;
+                if (s == null || chargeOrdered.Contains(s) || s.state != SquadState.Idle || front < s.position.x - ambushTriggerDistance) continue;
+                chargeOrdered.Add(s);
                 int ahead = ambushSquads.FindAll(o => o != s && Mathf.Abs(o.position.x - s.position.x) < 0.9f && o.position.z < s.position.z).Count;
                 float bankZ = LowPolyTerrain.RiverCenter(s.position.x) + 2.1f + ahead * 0.9f;
                 s.Charge(new Vector3(s.position.x, 0f, bankZ));
@@ -323,12 +348,22 @@ namespace SalsuPrototype
                     ? $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 숨어 있던 복병이 돌격합니다."
                     : $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 창병 같은 보병을 숨겨 두면 복병으로 쓸 수 있어요.";
 
-            if (phase == Phase.Ambush && sweptCount >= wadingTotal && ambushSquads.TrueForAll(s => s.state == SquadState.Arrived))
+            // 승리: 강을 건너던 적이 모두 끝났고(휩쓸려 떠내려감·전멸·도주), 복병이 모두 강가에 닿음.
+            // 일반적인 "적 격퇴" 승리는 ROADMAP 승리 판정 항목에서 만든다.
+            if (phase == Phase.Ambush && wading.TrueForAll(WadingSquadDone)
+                && ambushSquads.TrueForAll(s => s == null || s.state != SquadState.Charging))
             {
                 phase = Phase.Victory;
                 message = "승리! 실제 역사에서는 30만 5천 명 중 2,700명만 살아 돌아갔다고 전해져요.";
             }
         }
+
+        static bool InRiver(Squad s) =>
+            s != null && s.IsAlive && CombatRules.TerrainAt(s.position.x, s.position.z) == BattleTerrain.River;
+
+        static bool WadingSquadDone(Squad s) =>
+            s == null || s.state == SquadState.Dead || s.state == SquadState.Flee
+            || (s.state == SquadState.Swept && s.members.TrueForAll(m => m == null));
 
         // ---------- 프로토타입 UI (IMGUI) ----------
         // 정식 UI는 나중에 UI Toolkit이나 uGUI로 교체하세요.

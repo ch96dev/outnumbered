@@ -5,15 +5,26 @@ namespace SalsuPrototype
 {
     public enum Team { Goguryeo, Sui }
 
-    // 부대 상태. 전투 상태 머신(탐색 → 접근 → 공격 → 도주 → 사망)은 다음 항목에서 이 위에 붙인다.
-    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Arrived }
+    // 부대 상태.
+    // - 명령(스테이지 연출): Advancing(목표로 걷기) → Wading(강 한가운데서 대기), Charging(복병 돌격), Swept(홍수에 휩쓸림)
+    // - 전투 상태 머신: Idle(자리에서 탐색) → Approach(접근) → Attack(공격) → Return(자리로 돌아감)
+    //                   사기가 바닥나면 Flee(도주), 체력이 바닥나면 Dead(사망)
+    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Approach, Attack, Return, Flee, Dead }
 
-    // 부대 하나. 시뮬레이션(위치·방향·이동·체력·사기)은 부대 단위로 한다 (CLAUDE.md 설계 원칙 [제안]).
+    // 부대 하나. 시뮬레이션(위치·방향·이동·체력·사기·전투)은 부대 단위로 한다 (CLAUDE.md 설계 원칙 [제안]).
     // 병사 모델(ToonUnit)은 표현 계층이라 진형 슬롯(부대 위치 + 방향으로 돌린 진형 오프셋)을 따라갈 뿐이다.
+    //
+    // 전투 규칙 (GDD 전투 계산 절):
+    // - 아군은 자리 지킴(지역 방어) [확정]: 자리(post)에서 leashRadius 안으로 들어온 적만 노린다. 쫓다가 자리에서 그보다 멀어지면 돌아간다.
+    // - 적군은 공격형(aggressive) [확정]: 맵 전체에서 가장 가까운 아군(숨은 복병 제외)을 찾아 공격하러 온다.
+    // - 공격: 공격 주기마다 공격력 × CombatRules.DamageMultiplier(상성·방향·지형)만큼 피해. 궁병 피해는 화살 항목에서 붙인다.
+    // - 사기 [확정]: 받은 피해만큼 깎이고, 측면·후방을 맞으면 더 깎이고, 가까운 아군이 무너지거나 전멸하면 한 번 크게 깎인다.
+    // - 도주 [확정]: 사기가 0이 되면 자기 쪽 맵 끝으로 달아나 사라진다. 도주 중에는 공격 대상이 아니다.
     public class Squad : MonoBehaviour
     {
-        const float TurnSpeed = 240f;      // 도/초. 이동 방향으로 몸을 돌리는 빠르기
+        const float TurnSpeed = 240f;      // 도/초. 이동·공격 방향으로 몸을 돌리는 빠르기
         const float ArriveDistance = 0.03f;
+        const float CorpseTime = 4f;       // 전멸한 부대 오브젝트를 지우기까지 (병사 쓰러지는 연출 시간)
 
         public Team team;
         public UnitStats stats;
@@ -23,24 +34,50 @@ namespace SalsuPrototype
         public float yaw;          // 바라보는 방향(도). 0 = +z(아군 강가 쪽), 180 = -z(적 강가 쪽)
         public int columns = SquadFormation.DefaultColumns;
 
-        // 부대 단위 체력·사기. 아직 깎는 곳은 없다 (상태 머신·궁병 피해 항목에서 쓴다).
         public float health;
         public float morale;
+
+        // 자리 지킴의 기준. 배치한 자리, 명령으로 도착한 곳이 자리가 된다.
+        public Vector3 post;
+        public float postYaw;
+        SquadState homeState = SquadState.Idle;   // 자리에 있을 때의 상태 (도하 중인 적은 Wading)
+
+        // 참이면 먼저 적을 찾지 않는다 (숨은 복병, 강 한가운데서 기다리는 적). 공격받으면 풀린다.
+        public bool holdUntilAttacked;
+
+        // 행동 방식 (2026-11-29 사용자 결정): 아군은 지역 방어(자리 지킴), 적군은 공격형 — 가장 가까운 아군을 찾아 공격하러 온다.
+        public bool aggressive;
+        const float AggressiveSearchRadius = 60f;   // 맵 전체 (40 × 26)
+
+        // 숨은 부대 (숲 복병). 적이 노리지 않는다. 나서는 순간(돌격·접근) 드러난다.
+        public bool hidden;
 
         // 물속에서 병사 모델이 이보다 깊이 내려가지 않는다 (도하 중인 부대만 쓴다).
         public float floorY = float.NegativeInfinity;
 
         public readonly List<ToonUnit> members = new List<ToonUnit>();
+        int initialCount;
         Vector3[] offsets;
         Vector3 moveTarget;
         SquadState arriveState;
+        public Squad target { get; private set; }
+        float seekTimer, attackTimer;
 
         public bool IsArcher => stats.unitClass == UnitClass.Archer;
-        public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging;
-        public bool IsAlive => state != SquadState.Swept;   // 아직 싸울 수 있는 부대 (사망·도주는 상태 머신 항목에서 더한다)
+        public bool IsRanged => stats.range > 2f;
+        public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging || state == SquadState.Approach
+                                || state == SquadState.Return || state == SquadState.Flee;
+        // 싸울 수 있는(공격 대상이 되는) 부대
+        public bool IsAlive => state != SquadState.Swept && state != SquadState.Flee && state != SquadState.Dead;
         public float Speed { get; private set; }   // 지금 프레임의 이동 속도 (병사 모델이 따라잡는 데 쓴다)
 
+        // 진형 끝까지의 거리 (부대 가운데에서 앞쪽 끝). 근접 접촉 거리에 쓴다.
+        public float BodyRadius => SquadFormation.HalfExtents(Mathf.Min(columns, Mathf.Max(1, members.Count))).y;
+
         public System.Action<ToonUnit> OnMemberSweptAway;
+        public System.Action<Squad> OnBroken;   // 도주하거나 전멸한 순간
+
+        static readonly List<Squad> nearby = new List<Squad>();
 
         public static Squad Create(Transform parent, Team team, UnitStats stats, Vector3 center, float yaw, int columns, IList<GameObject> models)
         {
@@ -51,10 +88,14 @@ namespace SalsuPrototype
             s.stats = stats;
             s.position = new Vector3(center.x, LowPolyTerrain.Height(center.x, center.z), center.z);
             s.yaw = yaw;
+            s.post = s.position;
+            s.postYaw = yaw;
             s.columns = columns;
             s.health = stats.maxHealth;
             s.morale = stats.maxMorale;
+            s.initialCount = models.Count;
             s.offsets = SquadFormation.Offsets(models.Count, columns);
+            s.seekTimer = Random.value * CombatRules.Current.seekInterval;   // 부대마다 탐색 시점을 흩는다
             go.transform.SetPositionAndRotation(s.position, Quaternion.Euler(0f, yaw, 0f));
             SquadSpatialIndex.Add(s);
 
@@ -71,7 +112,9 @@ namespace SalsuPrototype
         // 진형 슬롯 i의 월드 위치 (xz만 의미 있음).
         public Vector3 SlotPosition(int i) => position + Quaternion.Euler(0f, yaw, 0f) * offsets[i];
 
-        // 목표 지점까지 걷는다. 도착하면 arrive 상태가 된다.
+        // ---------- 명령 (스테이지 연출) ----------
+
+        // 목표 지점까지 걷는다. 도착하면 그곳이 자리가 되고 arrive 상태가 된다.
         public void Advance(Vector3 target, SquadState arrive, float wadeFloorY = float.NegativeInfinity)
         {
             moveTarget = target;
@@ -80,52 +123,265 @@ namespace SalsuPrototype
             state = SquadState.Advancing;
         }
 
-        // 돌격: 걷기보다 빠르게(UnitStats.ChargeSpeed) 목표로 달려간다.
+        // 돌격: 걷기보다 빠르게(UnitStats.ChargeSpeed) 목표로 달려간다. 도착하면 그곳을 자리로 삼아 싸운다.
         public void Charge(Vector3 target)
         {
             if (state != SquadState.Idle) return;
+            holdUntilAttacked = false;
             moveTarget = target;
-            arriveState = SquadState.Arrived;
+            arriveState = SquadState.Idle;
             state = SquadState.Charging;
         }
 
         // 홍수에 휩쓸린다. 부대는 끝나고, 병사 모델은 각자 떠내려간다(연출).
         public void Sweep()
         {
-            if (state != SquadState.Wading) return;
+            if (!IsAlive) return;
             state = SquadState.Swept;
+            target = null;
             foreach (var m in members) if (m != null) m.Sweep();
         }
 
         internal void MemberSweptAway(ToonUnit unit) => OnMemberSweptAway?.Invoke(unit);
 
+        // ---------- 전투 ----------
+
+        // attacker에게 한 번 맞는다. 피해와 사기 손실을 계산해 적용한다.
+        public void TakeHit(Squad attacker)
+        {
+            if (!IsAlive) return;
+            var rules = CombatRules.Current;
+            var angle = rules.AngleOf(attacker.position, position, yaw);
+            float damage = attacker.stats.attack * rules.DamageMultiplier(attacker.stats.unitClass, stats.unitClass, angle,
+                CombatRules.TerrainAt(attacker.position.x, attacker.position.z), CombatRules.TerrainAt(position.x, position.z));
+
+            health -= damage;
+            float moraleFactor = 1f + (angle == AttackAngle.Side ? rules.sideMoraleBonus : angle == AttackAngle.Rear ? rules.rearMoraleBonus : 0f);
+            morale -= damage * rules.moraleLossPerDamage * moraleFactor;
+            UpdateCasualties();
+
+            if (health <= 0f) { Die(); return; }
+            if (morale <= 0f) { Break(); return; }
+
+            // 공격받으면 기다림이 풀리고, 싸우고 있지 않으면 공격자에게 맞선다.
+            holdUntilAttacked = false;
+            if ((state == SquadState.Idle || state == SquadState.Wading || state == SquadState.Return) && (!IsRanged || InReach(attacker)))
+            {
+                target = attacker;
+                state = InReach(attacker) ? SquadState.Attack : SquadState.Approach;
+            }
+        }
+
+        public void LoseMorale(float amount)
+        {
+            if (!IsAlive) return;
+            morale -= amount;
+            if (morale <= 0f) Break();
+        }
+
+        // 남은 체력 비율만큼만 병사 모델을 남긴다. 줄어든 만큼 뒷줄부터 쓰러지고, 남은 병사로 진형을 다시 짠다.
+        void UpdateCasualties()
+        {
+            int alive = health <= 0f ? 0 : Mathf.CeilToInt(health / stats.maxHealth * initialCount);
+            if (alive >= members.Count) return;
+            while (members.Count > alive)
+            {
+                var m = members[members.Count - 1];
+                members.RemoveAt(members.Count - 1);
+                if (m != null) m.Fall();
+            }
+            if (members.Count > 0)
+            {
+                offsets = SquadFormation.Offsets(members.Count, Mathf.Min(columns, members.Count));
+                for (int i = 0; i < members.Count; i++) if (members[i] != null) members[i].slot = i;
+            }
+        }
+
+        void Die()
+        {
+            state = SquadState.Dead;
+            target = null;
+            SquadSpatialIndex.Remove(this);
+            foreach (var m in members) if (m != null) m.Fall();
+            members.Clear();
+            NotifyBroken();
+            Destroy(gameObject, CorpseTime);
+        }
+
+        // 사기가 무너져 도주한다. 자기 쪽 맵 끝(고구려 +z, 수나라 -z)으로 달아난다.
+        void Break()
+        {
+            state = SquadState.Flee;
+            target = null;
+            float edgeZ = (LowPolyTerrain.SizeZ * 0.5f + 1f) * (team == Team.Goguryeo ? 1f : -1f);
+            moveTarget = new Vector3(position.x, 0f, edgeZ);
+            NotifyBroken();
+        }
+
+        // 가까운 아군 부대의 사기를 깎는다 (무너짐이 번질 수 있다).
+        void NotifyBroken()
+        {
+            OnBroken?.Invoke(this);
+            var rules = CombatRules.Current;
+            SquadSpatialIndex.Query(position, rules.allyBreakRadius, nearby);
+            var allies = new List<Squad>(nearby);
+            foreach (var s in allies)
+                if (s != this && s.team == team) s.LoseMorale(rules.allyBreakMoraleLoss);
+        }
+
+        // 공격이 닿는 거리 (부대 가운데 사이). 궁병은 사거리, 근접은 진형 끝이 맞닿을 때.
+        float ReachTo(Squad other) => IsRanged
+            ? stats.range
+            : BodyRadius + other.BodyRadius + stats.range * CombatRules.Current.meleeReachScale;
+
+        bool InReach(Squad other) => FlatDistance(position, other.position) <= ReachTo(other);
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x, dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        // 자리에서 leash 안에 있고 공격이 닿을 수 있는 가장 가까운 적.
+        // 궁병(원거리)은 걸어 나가지 않고 제자리에서 사거리 안의 적만 노린다.
+        // 공격형(적군)은 자리와 상관없이 맵 전체에서 가장 가까운 적을 노린다.
+        Squad FindTarget()
+        {
+            if (IsRanged) return SquadSpatialIndex.NearestEnemy(this, stats.range);
+            if (aggressive) return SquadSpatialIndex.NearestEnemy(this, AggressiveSearchRadius);
+            float leash = CombatRules.Current.leashRadius;
+            var found = SquadSpatialIndex.NearestEnemy(this, leash + ReachGuess());
+            if (found == null) return null;
+            return FlatDistance(found.position, post) <= leash + ReachTo(found) ? found : null;
+        }
+
+        float ReachGuess() => IsRanged ? stats.range : BodyRadius * 2f + 0.5f + stats.range * CombatRules.Current.meleeReachScale;
+
+        // ---------- 매 프레임 ----------
+
         void Update()
         {
             Speed = 0f;
-            if (!IsMoving) return;
+            var rules = CombatRules.Current;
+            if (hidden && state != SquadState.Idle) hidden = false;   // 나서는 순간 드러난다
 
-            var flat = new Vector3(moveTarget.x - position.x, 0f, moveTarget.z - position.z);
-            float dist = flat.magnitude;
-            if (dist < ArriveDistance)
+            switch (state)
             {
-                state = arriveState;
+                case SquadState.Advancing:
+                case SquadState.Charging:
+                    if (MoveTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed))
+                    {
+                        post = position;
+                        postYaw = yaw;
+                        homeState = arriveState;
+                        state = arriveState;
+                    }
+                    break;
+
+                case SquadState.Idle:
+                case SquadState.Wading:
+                    if (state == homeState) yaw = Mathf.MoveTowardsAngle(yaw, postYaw, TurnSpeed * Time.deltaTime);
+                    if (holdUntilAttacked) break;
+                    if ((seekTimer -= Time.deltaTime) > 0f) break;
+                    seekTimer = rules.seekInterval;
+                    target = FindTarget();
+                    if (target != null) state = InReach(target) ? SquadState.Attack : SquadState.Approach;
+                    break;
+
+                case SquadState.Approach:
+                    if (!ValidTarget()) { LoseTarget(); break; }
+                    if (!aggressive && FlatDistance(position, post) > rules.leashRadius && FlatDistance(target.position, post) > rules.leashRadius + ReachTo(target))
+                    {
+                        LoseTarget();   // 자리에서 너무 멀어졌다 → 돌아간다
+                        break;
+                    }
+                    if (InReach(target)) { state = SquadState.Attack; break; }
+                    MoveTo(target.position, stats.moveSpeed, stopShort: ReachTo(target) * 0.9f);
+                    break;
+
+                case SquadState.Attack:
+                    if (!ValidTarget()) { LoseTarget(); break; }
+                    if (!InReach(target))
+                    {
+                        if (IsRanged) LoseTarget();   // 궁병은 쫓지 않고 다음 적을 찾는다
+                        else state = SquadState.Approach;
+                        break;
+                    }
+                    Face(target.position);
+                    if ((attackTimer -= Time.deltaTime) <= 0f)
+                    {
+                        attackTimer = stats.attackInterval;
+                        // 궁병 피해는 화살이 날아가 닿을 때 준다 (ROADMAP "궁병 화살이 실제 피해" 항목). 지금은 근접만 피해를 준다.
+                        if (!IsRanged) target.TakeHit(this);
+                    }
+                    break;
+
+                case SquadState.Return:
+                    if (MoveTo(post, stats.moveSpeed)) state = homeState;
+                    else if ((seekTimer -= Time.deltaTime) <= 0f)
+                    {
+                        // 돌아가는 길에도 새 적이 자리 둘레에 오면 다시 맞선다.
+                        seekTimer = rules.seekInterval;
+                        target = FindTarget();
+                        if (target != null) state = InReach(target) ? SquadState.Attack : SquadState.Approach;
+                    }
+                    break;
+
+                case SquadState.Flee:
+                    MoveTo(moveTarget, stats.moveSpeed * rules.fleeSpeedFactor);
+                    if (Mathf.Abs(position.z) > LowPolyTerrain.SizeZ * 0.5f + 0.5f)
+                    {
+                        foreach (var m in members) if (m != null) Destroy(m.gameObject);
+                        Destroy(gameObject);
+                    }
+                    break;
+            }
+        }
+
+        bool ValidTarget() => target != null && target.IsAlive;
+
+        void LoseTarget()
+        {
+            target = null;
+            attackTimer = 0f;
+            if (aggressive)
+            {
+                // 공격형은 돌아가지 않고 선 자리에서 바로 다음 적을 찾는다.
+                post = position;
+                postYaw = yaw;
+                state = SquadState.Idle;
+                seekTimer = 0f;
                 return;
             }
+            state = FlatDistance(position, post) > ArriveDistance ? SquadState.Return : homeState;
+        }
 
-            float baseSpeed = state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed;
+        // point로 이동한다 (지형 보정 적용). stopShort만큼 앞에서 멈춘다. 도착하면 true.
+        bool MoveTo(Vector3 point, float baseSpeed, float stopShort = 0f)
+        {
+            var flat = new Vector3(point.x - position.x, 0f, point.z - position.z);
+            float dist = flat.magnitude - stopShort;
+            if (dist < ArriveDistance) return true;
+
             Speed = baseSpeed * CombatRules.Current.MoveMultiplier(stats.unitClass, CombatRules.TerrainAt(position.x, position.z));
-            var step = flat / dist * Mathf.Min(Speed * Time.deltaTime, dist);
+            var step = flat.normalized * Mathf.Min(Speed * Time.deltaTime, dist);
             position.x += step.x;
             position.z += step.z;
             position.y = LowPolyTerrain.Height(position.x, position.z);
-
-            // 이동 방향으로 몸을 돌린다 (진형도 같이 돈다).
-            float targetYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
-            yaw = Mathf.MoveTowardsAngle(yaw, targetYaw, TurnSpeed * Time.deltaTime);
-
-            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            Face(point);
             SquadSpatialIndex.Move(this);
+            return false;
         }
+
+        // point 쪽으로 몸을 돌린다 (진형도 같이 돈다).
+        void Face(Vector3 point)
+        {
+            var d = new Vector3(point.x - position.x, 0f, point.z - position.z);
+            if (d.sqrMagnitude > 1e-6f)
+                yaw = Mathf.MoveTowardsAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, TurnSpeed * Time.deltaTime);
+        }
+
+        void LateUpdate() => transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
 
         void OnDestroy() => SquadSpatialIndex.Remove(this);
 
