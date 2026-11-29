@@ -11,8 +11,8 @@ namespace SalsuPrototype
         public float flightTime = 1.4f;
         public float arcHeight = 1.6f;
 
-        readonly List<ToonUnit> archers = new List<ToonUnit>();
-        readonly List<ToonUnit> targets = new List<ToonUnit>();
+        readonly List<Squad> archers = new List<Squad>();
+        readonly List<Squad> targets = new List<Squad>();
         Arrow[] arrows;
         bool active = true;
 
@@ -23,10 +23,10 @@ namespace SalsuPrototype
             public float t;
         }
 
-        public void Setup(IEnumerable<ToonUnit> archerUnits, IEnumerable<ToonUnit> targetUnits)
+        public void Setup(IEnumerable<Squad> archerSquads, IEnumerable<Squad> targetSquads)
         {
-            archers.Clear(); archers.AddRange(archerUnits);
-            targets.Clear(); targets.AddRange(targetUnits);
+            archers.Clear(); archers.AddRange(archerSquads);
+            targets.Clear(); targets.AddRange(targetSquads);
 
             arrows = new Arrow[arrowCount];
             for (int i = 0; i < arrowCount; i++)
@@ -51,17 +51,24 @@ namespace SalsuPrototype
 
         void Retarget(Arrow a)
         {
-            targets.RemoveAll(u => u == null || u.state != UnitState.Wading);
+            targets.RemoveAll(s => s == null || s.state != SquadState.Wading);
             if (archers.Count == 0 || targets.Count == 0)
             {
                 a.tr.gameObject.SetActive(false);
                 return;
             }
-            var shooter = archers[Random.Range(0, archers.Count)].transform.position;
-            var target = targets[Random.Range(0, targets.Count)].transform.position;
+            var shooter = RandomMember(archers[Random.Range(0, archers.Count)]);
+            var target = RandomMember(targets[Random.Range(0, targets.Count)]);
             a.from = shooter + Vector3.up * 0.55f;
             a.to = target + Vector3.up * 0.4f;
             a.tr.gameObject.SetActive(true);
+        }
+
+        // 부대의 병사 모델 중 하나의 위치 (모델이 없으면 부대 가운데).
+        static Vector3 RandomMember(Squad s)
+        {
+            var alive = s.members.FindAll(m => m != null);
+            return alive.Count > 0 ? alive[Random.Range(0, alive.Count)].transform.position : s.position;
         }
 
         Vector3 Eval(Arrow a, float t)

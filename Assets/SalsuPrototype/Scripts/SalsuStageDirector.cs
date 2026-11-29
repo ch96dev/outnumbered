@@ -39,19 +39,11 @@ namespace SalsuPrototype
         PlacementController placement;
         Collider terrainCollider;
 
-        readonly List<ToonUnit> wading = new List<ToonUnit>();
-        readonly List<AmbushSquad> ambushSquads = new List<AmbushSquad>();
-        int wadingTotal;
+        readonly List<Squad> wading = new List<Squad>();        // 강을 건너는 적 부대
+        readonly List<Squad> ambushSquads = new List<Squad>();  // 숲 복병 부대
+        int wadingTotal;   // 강을 건너는 적 병사 모델 수 (화면 문구는 병사 수로 센다)
         int sweptCount;
         string message = "";
-
-        class AmbushSquad
-        {
-            public float x;
-            public bool ordered;
-            public readonly List<ToonUnit> units = new List<ToonUnit>();
-            public bool Arrived => units.TrueForAll(u => u == null || u.state == UnitState.Arrived);
-        }
 
         void Start()
         {
@@ -205,51 +197,46 @@ namespace SalsuPrototype
             return prefab != null ? Instantiate(prefab) : ToonUnit.BuildPlaceholder(team, archer);
         }
 
-        ToonUnit MakeUnit(GameObject go, Team team, UnitClass unitClass, UnitState state)
-        {
-            var unit = go.GetComponent<ToonUnit>();
-            if (unit == null) unit = go.AddComponent<ToonUnit>();
-            unit.Init(team, state, water, UnitStats.Get(unitClass));
-            return unit;
-        }
-
-        Transform unitsRoot;
+        Transform unitsRoot, squadsRoot;
         Transform UnitsRoot => unitsRoot != null ? unitsRoot : (unitsRoot = new GameObject("Units").transform);
+        Transform SquadsRoot => squadsRoot != null ? squadsRoot : (squadsRoot = new GameObject("Squads").transform);
+
+        const int EnemySquadSize = 9, EnemyColumns = 3;
+
+        // 적 부대 하나를 만든다. 병사 모델을 진형 슬롯 자리에 세우고 부대에 넘긴다. 적은 +z(아군 쪽)를 본다.
+        Squad SpawnEnemySquad(Vector3 center)
+        {
+            var offsets = SquadFormation.Offsets(EnemySquadSize, EnemyColumns);
+            var models = new List<GameObject>();
+            foreach (var o in offsets)
+            {
+                var go = CreateModel(Team.Sui, false);
+                go.transform.SetParent(UnitsRoot, false);
+                float x = center.x + o.x, z = center.z + o.z;
+                go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
+                models.Add(go);
+            }
+            return Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(suiSoldierClass), center, 0f, EnemyColumns, models);
+        }
 
         void SpawnFarBankEnemies()
         {
-            foreach (float sx in farBankSquadX)
-                for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    float x = sx + i * 0.45f, z = -3.1f - j * 0.45f;
-                    var go = CreateModel(Team.Sui, false);
-                    go.transform.SetParent(UnitsRoot, false);
-                    go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
-                    MakeUnit(go, Team.Sui, suiSoldierClass, UnitState.Idle);
-                }
+            foreach (float sx in farBankSquadX) SpawnEnemySquad(new Vector3(sx + 0.45f, 0f, -3.55f));
         }
 
         // 도하 부대는 건너편 강가에서 출발해 강 한가운데로 걸어 들어간다.
         void SpawnWadingEnemies()
         {
+            wadingTotal = 0;
             foreach (float sx in wadingSquadX)
-                for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    float x = sx + i * 0.45f + (Hash(i, j) - 0.5f) * 0.15f;
-                    float targetZ = LowPolyTerrain.RiverCenter(x) + (j - 1) * 0.45f;
-                    float startZ = LowPolyTerrain.RiverCenter(x) - 2.2f - j * 0.45f;
-
-                    var go = CreateModel(Team.Sui, false);
-                    go.transform.SetParent(UnitsRoot, false);
-                    go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, startZ), startZ);
-                    var u = MakeUnit(go, Team.Sui, suiSoldierClass, UnitState.Idle);
-                    u.Advance(new Vector3(x, 0f, targetZ), wadingY);
-                    u.OnSweptAway = _ => sweptCount++;
-                    wading.Add(u);
-                }
-            wadingTotal = wading.Count;
+            {
+                float x = sx + 0.45f;
+                var squad = SpawnEnemySquad(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x) - 2.6f));
+                squad.Advance(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x)), SquadState.Wading, wadingY);
+                squad.OnMemberSweptAway = _ => sweptCount++;
+                wading.Add(squad);
+                wadingTotal += squad.members.Count;
+            }
         }
 
         // ---------- 진행 ----------
@@ -259,22 +246,16 @@ namespace SalsuPrototype
             if (phase != Phase.Preparation) return;
             placement.SetActive(false);
 
-            var archers = new List<ToonUnit>();
+            // 배치한 부대마다 Squad를 만든다. 병사 모델은 이미 진형 자리에 서 있다.
+            var archers = new List<Squad>();
             foreach (var p in placement.Placements)
             {
                 if (p.IsStructure) continue;
-                var unitClass = Placeables.UnitClassOf(p.def.kind);
-                bool archer = unitClass == UnitClass.Archer;
-                AmbushSquad squad = p.IsAmbush ? new AmbushSquad { x = p.slot.position.x } : null;
-
-                foreach (var go in p.models)
-                {
-                    go.transform.SetParent(UnitsRoot, true);
-                    var u = MakeUnit(go, Team.Goguryeo, unitClass, UnitState.Idle);
-                    if (archer) archers.Add(u);
-                    squad?.units.Add(u);
-                }
-                if (squad != null) ambushSquads.Add(squad);
+                foreach (var go in p.models) go.transform.SetParent(UnitsRoot, true);
+                var squad = Squad.Create(SquadsRoot, Team.Goguryeo, UnitStats.Get(Placeables.UnitClassOf(p.def.kind)),
+                    p.slot.position, p.slot.yaw, p.slot.Columns, p.models);
+                if (squad.IsArcher) archers.Add(squad);
+                if (p.IsAmbush) ambushSquads.Add(squad);
             }
 
             SpawnWadingEnemies();
@@ -291,7 +272,8 @@ namespace SalsuPrototype
             dam.Break();
             volley.Stop();
             phase = Phase.Flooding;
-            int inRiver = wading.FindAll(u => u != null && u.state == UnitState.Wading).Count;
+            int inRiver = 0;
+            foreach (var s in wading) if (s.state == SquadState.Wading) inRiver += s.members.Count;
             message = inRiver == wadingTotal
                 ? "완벽한 타이밍! 물길이 하류로 쏟아집니다."
                 : $"둑이 무너졌어요. 강에 들어온 적은 {inRiver}명이에요.";
@@ -309,7 +291,7 @@ namespace SalsuPrototype
 
             if (phase == Phase.Crossing)
             {
-                if (dam.IsBuilt && message.StartsWith("적이") && wading.TrueForAll(u => u.state == UnitState.Wading))
+                if (dam.IsBuilt && message.StartsWith("적이") && wading.TrueForAll(s => s.state == SquadState.Wading))
                     message = "지금이에요! 적이 모두 강 한가운데에 있어요. Space로 둑을 무너뜨리세요.";
                 return;
             }
@@ -317,23 +299,19 @@ namespace SalsuPrototype
             // 홍수 물마루가 지나간 곳의 도하 병력은 휩쓸린다.
             // 늦게 강에 들어온 적도 물마루가 이미 지나갔으므로 들어오는 즉시 휩쓸린다.
             float front = water.FrontX;
-            foreach (var u in wading)
+            foreach (var s in wading)
                 // 둑은 강 어디에나 쌓을 수 있으므로, 둑보다 상류에 있는 적은 물마루에 휩쓸리지 않는다.
-                if (u != null && u.state == UnitState.Wading && u.transform.position.x > dam.damX - layout.cellSize * 0.5f && front > u.transform.position.x - 0.5f)
-                    u.Sweep();
+                if (s.state == SquadState.Wading && s.position.x > dam.damX - layout.cellSize * 0.5f && front > s.position.x - 0.5f)
+                    s.Sweep();
 
             // 물마루가 가까이 온 복병 부대부터 강가로 돌격한다.
+            // 같은 줄(x가 가까운) 앞에 다른 복병 부대가 있으면 그만큼 뒤에 서서 강가에서 겹치지 않게 한다.
             foreach (var s in ambushSquads)
             {
-                if (s.ordered || front < s.x - ambushTriggerDistance) continue;
-                s.ordered = true;
-                foreach (var u in s.units)
-                {
-                    if (u == null) continue;
-                    var p = u.transform.position;
-                    float bankZ = LowPolyTerrain.RiverCenter(p.x) + 2.1f + (p.z - Mathf.Round(p.z)) * 0.6f;
-                    u.Charge(new Vector3(p.x, 0f, bankZ));
-                }
+                if (s.state != SquadState.Idle || front < s.position.x - ambushTriggerDistance) continue;
+                int ahead = ambushSquads.FindAll(o => o != s && Mathf.Abs(o.position.x - s.position.x) < 0.9f && o.position.z < s.position.z).Count;
+                float bankZ = LowPolyTerrain.RiverCenter(s.position.x) + 2.1f + ahead * 0.9f;
+                s.Charge(new Vector3(s.position.x, 0f, bankZ));
                 phase = Phase.Ambush;
             }
 
@@ -345,7 +323,7 @@ namespace SalsuPrototype
                     ? $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 숨어 있던 복병이 돌격합니다."
                     : $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 창병 같은 보병을 숨겨 두면 복병으로 쓸 수 있어요.";
 
-            if (phase == Phase.Ambush && sweptCount >= wadingTotal && ambushSquads.TrueForAll(s => s.Arrived))
+            if (phase == Phase.Ambush && sweptCount >= wadingTotal && ambushSquads.TrueForAll(s => s.state == SquadState.Arrived))
             {
                 phase = Phase.Victory;
                 message = "승리! 실제 역사에서는 30만 5천 명 중 2,700명만 살아 돌아갔다고 전해져요.";

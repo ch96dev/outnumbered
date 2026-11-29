@@ -25,11 +25,14 @@ namespace SalsuPrototype
 
         const float SpacingX = 0.3f, SpacingZ = 0.36f;
 
-        public static Vector3[] Offsets(int columns)
+        public static Vector3[] Offsets(int columns) => Offsets(Size, columns);
+
+        // 병사 count명을 columns열로 세운 진형 (적 부대처럼 6명이 아닌 부대도 쓴다).
+        public static Vector3[] Offsets(int count, int columns)
         {
-            int rows = Size / columns;
-            var result = new Vector3[Size];
-            for (int i = 0; i < Size; i++)
+            int rows = (count + columns - 1) / columns;
+            var result = new Vector3[count];
+            for (int i = 0; i < count; i++)
             {
                 int c = i % columns, r = i / columns;
                 result[i] = new Vector3((c - (columns - 1) * 0.5f) * SpacingX, 0f, (r - (rows - 1) * 0.5f) * SpacingZ);
