@@ -9,10 +9,10 @@ namespace SalsuPrototype
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
     public class LowPolyTerrain : MonoBehaviour
     {
-        public const float SizeX = 26f;
-        public const float SizeZ = 18f;
-        public const int SegX = 52;
-        public const int SegZ = 36;
+        public const float SizeX = 40f;
+        public const float SizeZ = 26f;
+        public const int SegX = 80;   // 정점 간격 0.5m
+        public const int SegZ = 52;
 
         public const float RiverHalfWidth = 1.7f;
         public const float RiverDepth = 0.85f;
@@ -35,8 +35,9 @@ namespace SalsuPrototype
                 float k = 1f - d / RiverHalfWidth;
                 y -= RiverDepth * k * k * (3f - 2f * k);
             }
-            if (z < -4.5f) y += (-4.5f - z) * 0.45f;
-            if (z > 6f) y += (z - 6f) * 0.2f;
+            // 적 쪽은 언덕으로 올라가다 z = -9.5부터 고원, 아군 쪽은 강가 뒤(z > 9)부터 완만하게 오른다.
+            if (z < -4.5f) y += Mathf.Min(-4.5f - z, 5f) * 0.45f;
+            if (z > 9f) y += (z - 9f) * 0.2f;
             return y;
         }
 

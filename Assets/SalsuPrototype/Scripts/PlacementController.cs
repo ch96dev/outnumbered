@@ -4,7 +4,17 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    public enum PlaceableKind { Archer, Spearman, Dam }
+    // 배치 항목 종류. 흙·나무·돌은 구조물 재료다 (GDD [확정]: 구조물은 역사에서 쓴 재료로 만든다).
+    public enum PlaceableKind { Archer, Spearman, Earth, Wood, Stone }
+
+    public static class Placeables
+    {
+        public static bool IsStructure(PlaceableKind kind) =>
+            kind == PlaceableKind.Earth || kind == PlaceableKind.Wood || kind == PlaceableKind.Stone;
+
+        // 둑이 되는 재료. [제안] 흙·나무·돌 모두 (둑·보에 흙, 돌, 나무 틀을 썼다). 스테이지별 재료는 M2에서 데이터로 정한다.
+        public static bool IsDamMaterial(PlaceableKind kind) => IsStructure(kind);
+    }
 
     // 배치할 수 있는 항목 정의. 나중에 ScriptableObject로 옮기기 쉽도록 데이터만 둔다.
     [Serializable]
@@ -13,33 +23,35 @@ namespace SalsuPrototype
         public string displayName;
         public PlaceableKind kind;
         public int cost;
+        public uint color;   // 구조물 재료 블록 색
 
-        public PlaceableDef(string name, PlaceableKind kind, int cost)
+        public PlaceableDef(string name, PlaceableKind kind, int cost, uint color = 0)
         {
             displayName = name;
             this.kind = kind;
             this.cost = cost;
+            this.color = color;
         }
     }
 
-    // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명)가 들어간다.
+    // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명), 재료는 한 칸에 블록 하나.
     public class Placement
     {
         public PlaceableDef def;
         public PlacementSlot slot;
         public readonly List<GameObject> models = new List<GameObject>();
         public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 화살표
-        public CellZone Zone => slot.zone;
+        public bool IsStructure => Placeables.IsStructure(def.kind);
         public bool IsAmbush => def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest;
     }
 
-    // 준비 단계의 배치 입력과 규칙. 자리 계산은 지금 고른 배치 방식(PlacementLayout)에 맡긴다.
-    // - 숫자키 1~3 또는 UI 버튼으로 항목 선택
-    // - 좌클릭: 배치 / 이미 배치된 자리를 다시 좌클릭: 취소(군량 환불)
+    // 준비 단계의 배치 입력과 규칙. 자리 계산은 PlacementLayout(혼합 방식)에 맡긴다.
+    // - 숫자키 1~5 또는 UI 버튼으로 항목 선택
+    // - 좌클릭: 배치 / 놓아 둔 자리를 좌클릭: 취소(군량 환불)
+    // - 좌클릭 드래그: 지나간 곳에 고른 항목을 계속 놓는다. 놓아 둔 자리에서 시작하면 지나간 곳을 지운다
     // - R: 다음에 놓을 부대의 방향 돌리기. 놓아 둔 부대 위에서 누르면 그 부대를 돌린다
-    // - F: 부대 폭 바꾸기 (폭을 지원하는 배치 방식만). 놓아 둔 부대 위에서 누르면 그 부대를 바꾼다
-    // - Tab: 배치 방식 바꾸기 (ROADMAP M0-B 비교용). 놓아 둔 배치는 새 방식의 가장 가까운 자리로 옮긴다
-    // - 마우스 아래 자리는 흰색(가능) 또는 빨간색(불가)으로 표시되고, 부대 미리보기가 따라다닌다
+    // - F: 부대 폭 바꾸기. 놓아 둔 부대 위에서 누르면 그 부대를 바꾼다
+    // - 재료가 강을 가로질러 끝까지 이어지면 그 줄이 둑이 된다 (가장 상류의 한 줄)
     public class PlacementController : MonoBehaviour
     {
         public int budget = 300;
@@ -47,24 +59,22 @@ namespace SalsuPrototype
         {
             new PlaceableDef("궁병", PlaceableKind.Archer, 20),
             new PlaceableDef("창병", PlaceableKind.Spearman, 15),
-            new PlaceableDef("둑 쌓기", PlaceableKind.Dam, 50),
+            new PlaceableDef("흙", PlaceableKind.Earth, 5, 0x7B5B3A),
+            new PlaceableDef("나무", PlaceableKind.Wood, 6, 0xB08850),
+            new PlaceableDef("돌", PlaceableKind.Stone, 8, 0x9C9C88),
         };
 
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
         public int Remaining => budget - Spent;
-        // 마우스 아래 자리 설명. 배치 방식을 바꾼 직후 등에는 잠깐 그 안내를 대신 보여 준다.
+        // 마우스 아래 자리 설명. 둑이 생기거나 없어진 직후 등에는 잠깐 그 안내를 대신 보여 준다.
         public string Hint => Time.unscaledTime < noticeUntil ? notice : hint;
         public bool Active { get; private set; }
         public IEnumerable<Placement> Placements => placements;
-        public PlacementLayout Layout => layouts[layoutIndex];
-        public int LayoutIndex => layoutIndex;
-        public int LayoutCount => layouts.Count;
-        public bool HasDam => placements.Exists(p => p.def.kind == PlaceableKind.Dam);
+        public bool HasDam => dam.IsBuilt;
 
         readonly List<Placement> placements = new List<Placement>();
-        List<PlacementLayout> layouts;
-        int layoutIndex;
+        PlacementLayout layout;
         Dam dam;
         RiverWater water;
         Func<Team, bool, GameObject> modelFactory;
@@ -76,6 +86,11 @@ namespace SalsuPrototype
         float noticeUntil;
         float facing = PlacementLayout.DefaultYaw;           // 다음에 놓을 부대의 방향
         int columns = SquadFormation.DefaultColumns;          // 다음에 놓을 부대의 폭
+        int? damColumn;                                       // 둑이 된 격자 열
+
+        enum Drag { None, Paint, Erase }
+        Drag drag;
+        bool dragStructure;   // 지우기 드래그가 구조물을 지우는지(아니면 부대)
 
         // 방향 화살표: 부대 가운데 위에 눕혀 띄운다. 바닥에 두면 카메라 쪽에서 병사에 가려진다.
         const float ArrowHeight = 1.15f;
@@ -85,16 +100,14 @@ namespace SalsuPrototype
         int previewIndex = -1;
         int previewColumns = -1;
 
-        public void Init(List<PlacementLayout> layoutOptions, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
+        public void Init(PlacementLayout placementLayout, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
         {
-            layouts = layoutOptions;
+            layout = placementLayout;
             terrainCollider = terrain;
             dam = d;
             water = w;
             modelFactory = factory;
             pointerOverUI = overUI;
-            layoutIndex = 0;
-            foreach (var l in layouts) l.SetVisible(false);
             SetActive(true);
         }
 
@@ -107,9 +120,13 @@ namespace SalsuPrototype
         public void SetActive(bool active)
         {
             Active = active;
-            Layout.SetVisible(active);
+            layout.SetVisible(active);
             foreach (var p in placements) if (p.arrow != null) p.arrow.SetActive(active);
-            if (!active) HidePreview();
+            if (!active)
+            {
+                HidePreview();
+                drag = Drag.None;
+            }
         }
 
         void Notify(string message)
@@ -118,78 +135,61 @@ namespace SalsuPrototype
             noticeUntil = Time.unscaledTime + 3f;
         }
 
-        // 배치 방식을 바꾼다. 놓아 둔 항목은 새 방식의 자리로 다시 놓아 보고, 못 놓으면 빼고 군량을 돌려준다.
-        public void SetLayout(int index)
-        {
-            if (index < 0 || index >= layouts.Count || index == layoutIndex) return;
-
-            var previous = new List<(int defIndex, Vector3 position, float yaw, int columns)>();
-            foreach (var p in placements) previous.Add((catalog.IndexOf(p.def), p.slot.position, p.slot.yaw, p.slot.Columns));
-            ClearAll();
-
-            Layout.SetVisible(false);
-            layoutIndex = index;
-            Layout.SetVisible(Active);
-
-            int dropped = 0;
-            facing = Layout.SnapYaw(facing);
-            if (!Layout.SupportsWidth) columns = SquadFormation.DefaultColumns;
-            foreach (var (defIndex, position, yaw, cols) in previous)
-            {
-                var kind = catalog[defIndex].kind;
-                bool ok = kind == PlaceableKind.Dam
-                    ? Layout.TrySnapDam(out var slot)
-                    : Layout.TrySnap(position, kind, out slot);
-                if (ok && kind != PlaceableKind.Dam) slot = Shape(slot, yaw, cols);
-                if (!ok || !TryPlace(defIndex, slot)) dropped++;
-            }
-            Notify(dropped > 0
-                ? $"배치 방식: {Layout.DisplayName}. 새 자리에 놓을 수 없는 {dropped}개는 빼고 군량을 돌려줬어요"
-                : $"배치 방식: {Layout.DisplayName}");
-        }
-
-        public void CycleLayout() => SetLayout((layoutIndex + 1) % layouts.Count);
-
-        // 자리에 방향·폭을 넣고 구역을 다시 잰다. 폭은 지원하는 방식에서만 쓴다.
+        // 부대 자리에 방향·폭을 넣고 구역을 다시 잰다.
         PlacementSlot Shape(PlacementSlot slot, float yaw, int cols)
         {
-            slot.yaw = Layout.SnapYaw(yaw);
-            slot.columns = Layout.SupportsWidth ? cols : 0;
-            return Layout.Evaluate(slot);
+            slot.yaw = PlacementLayout.SnapYaw(yaw);
+            slot.columns = cols;
+            return layout.Evaluate(slot);
         }
 
         void Update()
         {
             if (!Active) return;
 
-            if (InputCompat.KeyDown(KeyCode.Alpha1)) Select(0);
-            if (InputCompat.KeyDown(KeyCode.Alpha2)) Select(1);
-            if (InputCompat.KeyDown(KeyCode.Alpha3)) Select(2);
-            if (InputCompat.KeyDown(KeyCode.Tab)) CycleLayout();
-            bool rotate = InputCompat.KeyDown(KeyCode.R);
-            bool widen = InputCompat.KeyDown(KeyCode.F) && Layout.SupportsWidth;
+            for (int i = 0; i < catalog.Count && i < 5; i++)
+                if (InputCompat.KeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
 
-            var def = catalog[SelectedIndex];
             var mouse = InputCompat.MousePosition;
             bool overUI = pointerOverUI != null && pointerOverUI(mouse);
             var cam = Camera.main;
             if (cam == null) return;
             // 지형 콜라이더에만 쏴서 병사나 둑 블록에 가려지지 않게 한다.
-            if (overUI || !terrainCollider.Raycast(cam.ScreenPointToRay(mouse), out var hit, 200f) || !Layout.TrySnap(hit.point, def.kind, out var slot))
+            Vector3? ground = null;
+            var ray = cam.ScreenPointToRay(mouse);
+            if (!overUI && terrainCollider.Raycast(ray, out var hit, 200f)) ground = PlacementLayout.ToVisibleSurface(ray, hit.point);
+
+            HandlePointer(ground, overUI, InputCompat.LeftClickDown, InputCompat.LeftHeld,
+                InputCompat.KeyDown(KeyCode.R), InputCompat.KeyDown(KeyCode.F));
+        }
+
+        // 마우스 한 프레임 처리: 강조·안내·배치·드래그·방향·폭.
+        // ground = 마우스가 가리킨 지형 위치(없으면 null). 입력과 떼어 둬서 자동 확인에서도 드래그 경로를 그대로 넣어 볼 수 있다.
+        public void HandlePointer(Vector3? ground, bool overUI, bool down, bool held, bool rotate, bool widen)
+        {
+            if (!Active) return;
+            if (!held && !down) drag = Drag.None;
+
+            var def = catalog[SelectedIndex];
+            bool structure = Placeables.IsStructure(def.kind);
+            layout.ShowStructureGrid(structure);
+
+            if (!ground.HasValue || !layout.TrySnap(ground.Value, def.kind, out var slot))
             {
                 if (rotate) RotateFacing();
                 if (widen) columns = SquadFormation.NextColumns(columns);
-                Layout.ShowHover(null, false);
+                layout.ShowHover(null, false);
                 HidePreview();
                 if (!overUI) hint = "";
                 return;
             }
 
-            var placed = FindAt(hit.point);
-            bool placedSquad = placed != null && placed.def.kind != PlaceableKind.Dam;
+            var point = ground.Value;
+            var placed = FindAt(point);
+            bool placedSquad = placed != null && !placed.IsStructure;
             if (rotate)
             {
-                if (placedSquad) Reshape(placed, placed.slot.yaw + Layout.DirectionStep, placed.slot.Columns);
+                if (placedSquad) Reshape(placed, placed.slot.yaw + PlacementLayout.DirectionStep, placed.slot.Columns);
                 else RotateFacing();
             }
             if (widen)
@@ -197,46 +197,61 @@ namespace SalsuPrototype
                 if (placedSquad) Reshape(placed, placed.slot.yaw, SquadFormation.NextColumns(placed.slot.Columns));
                 else columns = SquadFormation.NextColumns(columns);
             }
-            if (def.kind != PlaceableKind.Dam) slot = Shape(slot, facing, columns);
+            if (!structure) slot = Shape(slot, facing, columns);
             string reason = placed != null ? null : CanPlace(def, slot);
 
-            Layout.ShowHover(placed != null ? placed.slot : slot, placed != null || reason == null);
+            // 드래그: 누른 자리에 배치가 있으면 지우기, 없으면 칠하기. 버튼을 누르고 있는 동안 계속한다.
+            if (down)
+            {
+                drag = placed != null ? Drag.Erase : Drag.Paint;
+                dragStructure = placed != null ? placed.IsStructure : structure;
+            }
+            if (drag == Drag.Erase && placed != null && placed.IsStructure == dragStructure)
+            {
+                Remove(placed);
+                placed = null;
+                reason = CanPlace(def, slot);
+            }
+            else if (drag == Drag.Paint && placed == null && reason == null)
+            {
+                TryPlace(SelectedIndex, slot);
+                placed = FindAt(point);
+            }
+
+            layout.ShowHover(placed != null ? placed.slot : slot, placed != null || reason == null);
             hint = placed != null ? PlacedHint(placed) : (reason ?? ZoneHint(def, slot));
             UpdatePreview(def, slot, placed == null && reason == null);
-
-            if (InputCompat.LeftClickDown)
-            {
-                if (placed != null) Remove(placed);
-                else TryPlace(SelectedIndex, slot);
-            }
         }
 
-        Placement FindAt(Vector3 worldPoint) => placements.Find(p => Layout.Hit(p.slot, worldPoint));
+        Placement FindAt(Vector3 worldPoint) => placements.Find(p => layout.Hit(p.slot, worldPoint));
 
         string ZoneHint(PlaceableDef def, PlacementSlot slot)
         {
+            if (Placeables.IsStructure(def.kind))
+            {
+                var cells = layout.RiverCellsInColumn(slot.key.x);
+                int filled = 0;
+                foreach (var c in cells) if (placements.Exists(p => p.IsStructure && p.slot.key == c)) filled++;
+                return $"{def.displayName} · 군량 {def.cost} · 강을 가로질러 끝까지 이으면 둑이 돼요 (이 줄 {filled}/{cells.Count}칸) · 드래그로 이어 놓기";
+            }
             if (def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest) return "숲에 둔 창병은 복병이 돼요. 물이 쏟아지면 돌격합니다";
-            if (def.kind == PlaceableKind.Dam) return "둑을 쌓아 두면 전투 중에 무너뜨릴 수 있어요";
-            return $"{def.displayName} 배치 가능 · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R){WidthHint(slot)}";
+            return $"{def.displayName} · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
         }
 
-        string PlacedHint(Placement p) => p.def.kind == PlaceableKind.Dam
-            ? $"{p.def.displayName} 배치됨 · 다시 클릭하면 취소돼요"
-            : $"{p.def.displayName} 배치됨 · 방향 {PlacementLayout.DirectionName(p.slot.yaw)} (R){WidthHint(p.slot)} · 다시 클릭하면 취소돼요";
-
-        string WidthHint(PlacementSlot slot) =>
-            Layout.SupportsWidth ? $" · 폭 {SquadFormation.WidthName(slot.Columns)} (F)" : "";
+        string PlacedHint(Placement p) => p.IsStructure
+            ? $"{p.def.displayName} 배치됨{(damColumn == p.slot.key.x ? " (둑)" : "")} · 다시 클릭하면 취소, 여기서 드래그하면 지우기"
+            : $"{p.def.displayName} 배치됨 · 방향 {PlacementLayout.DirectionName(p.slot.yaw)} (R) · 폭 {SquadFormation.WidthName(p.slot.Columns)} (F) · 다시 클릭하면 취소";
 
         // ---------- 부대 방향·폭 ----------
 
-        void RotateFacing() => facing = Layout.SnapYaw(facing + Layout.DirectionStep);
+        void RotateFacing() => facing = PlacementLayout.SnapYaw(facing + PlacementLayout.DirectionStep);
 
         // 놓아 둔 부대의 방향·폭을 바꾼다. 바꾼 모양이 구역을 벗어나거나 다른 배치와 겹치면 그대로 둔다.
         void Reshape(Placement p, float yaw, int cols)
         {
             var slot = Shape(p.slot, yaw, cols);
             string reason = slot.zone == CellZone.None ? "구역을 벗어나요"
-                : placements.Exists(o => o != p && Layout.Overlaps(o.slot, slot)) ? "다른 배치와 겹쳐요"
+                : placements.Exists(o => o != p && layout.Overlaps(o.slot, slot)) ? "다른 배치와 겹쳐요"
                 : null;
             if (reason != null)
             {
@@ -244,7 +259,6 @@ namespace SalsuPrototype
                 return;
             }
             p.slot = slot;
-            if (p.models.Count != SquadFormation.Size) return;
             PoseSquad(p);
         }
 
@@ -285,23 +299,69 @@ namespace SalsuPrototype
             return go;
         }
 
+        // ---------- 구조물 재료와 둑 ----------
+
+        // 강 칸에 놓는 재료 블록. 강바닥에서 물 위까지 쌓인 모양.
+        GameObject CreateMaterialBlock(PlaceableDef def, PlacementSlot slot)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = $"Material_{def.kind}";
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(transform, false);
+            float bottom = slot.position.y - 0.05f, top = Mathf.Max(water != null ? water.baseLevel + 0.3f : 0.05f, slot.position.y + 0.2f);
+            go.transform.position = new Vector3(slot.position.x, (bottom + top) * 0.5f, slot.position.z);
+            float w = layout.cellSize * 0.88f;
+            go.transform.localScale = new Vector3(w, top - bottom, w);
+            go.GetComponent<MeshRenderer>().sharedMaterial = LowPolyMaterials.Get(def.color);
+            return go;
+        }
+
+        // 강을 가로질러 끝까지 재료로 채운 열을 찾아 둑으로 만든다. 여러 열이 차 있으면 가장 상류(-x)의 한 줄.
+        void RefreshDam()
+        {
+            int? found = null;
+            var columnsWithMaterial = new SortedSet<int>();
+            foreach (var p in placements) if (p.IsStructure) columnsWithMaterial.Add(p.slot.key.x);
+            foreach (int col in columnsWithMaterial)
+            {
+                var cells = layout.RiverCellsInColumn(col);
+                if (cells.Count == 0) continue;
+                bool full = true;
+                foreach (var c in cells)
+                    if (!placements.Exists(p => p.IsStructure && Placeables.IsDamMaterial(p.def.kind) && p.slot.key == c)) { full = false; break; }
+                if (full) { found = col; break; }
+            }
+            if (found == damColumn) return;
+
+            bool had = damColumn.HasValue;
+            if (had) dam.Clear();
+            damColumn = found;
+            if (found.HasValue)
+            {
+                dam.damX = layout.ColumnCenterX(found.Value);
+                dam.Build(water);
+                Notify("둑이 완성됐어요! 전투 중에 Space로 무너뜨릴 수 있어요");
+            }
+            else if (had)
+            {
+                Notify("둑이 끊어졌어요. 강을 가로질러 끝까지 이어야 둑이 돼요");
+            }
+            // 둑이 된 줄의 재료 블록은 둑 모형으로 바꿔 보여 준다.
+            foreach (var p in placements)
+                if (p.IsStructure)
+                    foreach (var m in p.models) if (m != null) m.SetActive(p.slot.key.x != damColumn);
+        }
+
+        // ---------- 배치·취소 ----------
+
         // 배치 가능하면 null, 불가능하면 이유를 돌려준다.
         public string CanPlace(PlaceableDef def, PlacementSlot slot)
         {
-            if (placements.Exists(p => Layout.Overlaps(p.slot, slot))) return "이미 배치된 자리와 겹쳐요";
+            if (placements.Exists(p => layout.Overlaps(p.slot, slot))) return "이미 배치된 자리와 겹쳐요";
             if (def.cost > Remaining) return "군량이 부족해요";
-
-            switch (def.kind)
-            {
-                case PlaceableKind.Dam:
-                    if (HasDam) return "둑은 하나만 쌓을 수 있어요";
-                    if (slot.zone != CellZone.DamSlot) return "둑은 상류의 주황색 자리에만 쌓을 수 있어요";
-                    return null;
-                default:
-                    if (slot.zone == CellZone.DamSlot) return "둑 자리에는 병사를 둘 수 없어요";
-                    if (slot.zone == CellZone.None) return "여기엔 배치할 수 없어요";
-                    return null;
-            }
+            if (Placeables.IsStructure(def.kind))
+                return slot.zone == CellZone.River ? null : "재료는 지금 강 칸(주황)에만 놓을 수 있어요";
+            return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null : "여기엔 부대를 둘 수 없어요";
         }
 
         public bool TryPlace(int defIndex, PlacementSlot slot)
@@ -310,9 +370,9 @@ namespace SalsuPrototype
             if (CanPlace(def, slot) != null) return false;
 
             var p = new Placement { def = def, slot = slot };
-            if (def.kind == PlaceableKind.Dam)
+            if (p.IsStructure)
             {
-                dam.Build(water);
+                p.models.Add(CreateMaterialBlock(def, slot));
             }
             else
             {
@@ -324,20 +384,21 @@ namespace SalsuPrototype
             }
             placements.Add(p);
             Spent += def.cost;
+            if (p.IsStructure) RefreshDam();
             return true;
         }
 
-        // 월드 위치로 배치한다(기본 배치용). 지금 배치 방식의 가장 가까운 자리에 기본 방향·폭으로 놓인다.
+        // 월드 위치로 배치한다(기본 배치용). 기본 방향·폭으로 놓는다.
         bool TryPlaceAt(PlaceableKind kind, Vector3 worldPoint) =>
-            Layout.TrySnap(worldPoint, kind, out var slot) && TryPlace(IndexOf(kind), slot);
+            layout.TrySnap(worldPoint, kind, out var slot) && TryPlace(IndexOf(kind), slot);
 
         public void Remove(Placement p)
         {
             if (!placements.Remove(p)) return;
-            if (p.def.kind == PlaceableKind.Dam) dam.Clear();
             foreach (var go in p.models) if (go != null) Destroy(go);
             if (p.arrow != null) Destroy(p.arrow);
             Spent -= p.def.cost;
+            if (p.IsStructure) RefreshDam();
         }
 
         public void ClearAll()
@@ -345,16 +406,20 @@ namespace SalsuPrototype
             foreach (var p in new List<Placement>(placements)) Remove(p);
         }
 
-        // 버튼 한 번으로 시험해 볼 수 있는 기본 배치
+        // 버튼 한 번으로 시험해 볼 수 있는 기본 배치: 상류 x = -8.25 줄을 흙으로 막고, 강가에 궁병, 숲에 창병.
         public void ApplyDefaultLayout()
         {
             ClearAll();
-            if (Layout.TrySnapDam(out var damSlot)) TryPlace(IndexOf(PlaceableKind.Dam), damSlot);
+            int earth = IndexOf(PlaceableKind.Earth);
+            foreach (var c in layout.RiverCellsInColumn(layout.ColumnOf(-8.25f)))
+                TryPlace(earth, new PlacementSlot { position = OnGround(layout.CellCenter(c)), zone = CellZone.River, key = c, onGrid = true, yaw = PlacementLayout.DefaultYaw });
             foreach (float x in new[] { -1.5f, -0.5f, 0.5f, 1.5f, 2.5f })
                 TryPlaceAt(PlaceableKind.Archer, new Vector3(x, 0f, 3.5f));
             foreach (var pos in new[] { new Vector3(7.5f, 0, 5.5f), new Vector3(8.5f, 0, 5.5f), new Vector3(7.5f, 0, 6.5f), new Vector3(8.5f, 0, 6.5f) })
                 TryPlaceAt(PlaceableKind.Spearman, pos);
         }
+
+        static Vector3 OnGround(Vector3 p) => new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
 
         int IndexOf(PlaceableKind kind) => catalog.FindIndex(d => d.kind == kind);
 
@@ -362,7 +427,7 @@ namespace SalsuPrototype
 
         void UpdatePreview(PlaceableDef def, PlacementSlot slot, bool visible)
         {
-            if (def.kind == PlaceableKind.Dam || !visible)
+            if (Placeables.IsStructure(def.kind) || !visible)
             {
                 HidePreview();
                 return;

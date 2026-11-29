@@ -32,6 +32,19 @@ namespace SalsuPrototype
             }
         }
 
+        // 왼쪽 버튼을 누르고 있는지 (드래그 배치용)
+        public static bool LeftHeld
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null && Mouse.current.leftButton.isPressed;
+#else
+                return Input.GetMouseButton(0);
+#endif
+            }
+        }
+
         public static bool KeyDown(KeyCode key)
         {
 #if ENABLE_INPUT_SYSTEM
@@ -42,10 +55,11 @@ namespace SalsuPrototype
                 case KeyCode.Alpha1: return kb.digit1Key.wasPressedThisFrame;
                 case KeyCode.Alpha2: return kb.digit2Key.wasPressedThisFrame;
                 case KeyCode.Alpha3: return kb.digit3Key.wasPressedThisFrame;
+                case KeyCode.Alpha4: return kb.digit4Key.wasPressedThisFrame;
+                case KeyCode.Alpha5: return kb.digit5Key.wasPressedThisFrame;
                 case KeyCode.Space: return kb.spaceKey.wasPressedThisFrame;
                 case KeyCode.Return: return kb.enterKey.wasPressedThisFrame;
                 case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;
-                case KeyCode.Tab: return kb.tabKey.wasPressedThisFrame;
                 case KeyCode.R: return kb.rKey.wasPressedThisFrame;
                 case KeyCode.F: return kb.fKey.wasPressedThisFrame;
                 default: return false;

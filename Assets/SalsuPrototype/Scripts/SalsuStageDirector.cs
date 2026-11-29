@@ -32,7 +32,7 @@ namespace SalsuPrototype
         RiverWater water;
         Dam dam;
         ArcherVolley volley;
-        readonly List<PlacementLayout> layouts = new List<PlacementLayout>();
+        PlacementLayout layout;
         PlacementController placement;
         Collider terrainCollider;
 
@@ -57,7 +57,7 @@ namespace SalsuPrototype
             SpawnFarBankEnemies();
 
             placement = new GameObject("Placement", typeof(PlacementController)).GetComponent<PlacementController>();
-            placement.Init(layouts, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
+            placement.Init(layout, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
         }
 
         // ---------- 월드 생성 ----------
@@ -102,8 +102,8 @@ namespace SalsuPrototype
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = sky;
-            RenderSettings.fogStartDistance = 24f;
-            RenderSettings.fogEndDistance = 42f;
+            RenderSettings.fogStartDistance = 32f;
+            RenderSettings.fogEndDistance = 62f;
         }
 
         void BuildWorld()
@@ -122,26 +122,33 @@ namespace SalsuPrototype
             damGo.transform.SetParent(world, false);
             dam = damGo.GetComponent<Dam>();
 
-            // 배치 방식 후보 (ROADMAP M0-B). 준비 단계에서 Tab으로 바꿔 가며 비교한다.
-            var zones = new PlacementZoneMap(dam.damX);
-            AddLayout<SquareGridLayout>(world, zones);
-            AddLayout<FreePlacementLayout>(world, zones);
-            AddLayout<MixedPlacementLayout>(world, zones);
+            // 배치 방식: 혼합 (GDD [확정]). 둑 위치는 재료를 강에 이어 놓은 줄로 정해진다.
+            var layoutGo = new GameObject("PlacementLayout", typeof(PlacementLayout));
+            layoutGo.transform.SetParent(world, false);
+            layout = layoutGo.GetComponent<PlacementLayout>();
+            layout.Build(new PlacementZoneMap());
 
             var deco = new GameObject("Decoration").transform;
             deco.SetParent(world, false);
 
-            for (int i = 0; i < 10; i++)
+            // 적 진영 뒤 고원의 산
+            float halfX = LowPolyTerrain.SizeX * 0.5f;
+            for (int i = 0; i < 15; i++)
             {
                 float d = 2.8f + Hash(i, 1) * 2.4f;
                 float hgt = 2f + Hash(i, 2) * 1.8f;
-                var pos = new Vector3(-13f + i * 2.9f, -0.2f + Hash(i, 3), -8.2f - Hash(i, 4) * 1.5f);
+                float mx = -halfX + i * 2.9f, mz = -10.6f - Hash(i, 4) * 1.8f;
+                var pos = new Vector3(mx, LowPolyTerrain.Height(mx, mz) - 0.6f + Hash(i, 3) * 0.5f, mz);
                 LowPolyShapes.CreateCone("Mountain", deco, pos, d, hgt, 5, (i & 1) == 1 ? 0x8A9A7Au : 0x7D8C6Eu);
             }
 
+            // 숲 두 곳 (PlacementZoneMap의 숲 구역과 같은 범위)
             for (int i = 0; i < 22; i++) Tree(deco, 5f + Hash(i, 7) * 6f, 4f + Hash(i, 8) * 3.5f);
             for (int i = 0; i < 14; i++) Tree(deco, -11f + Hash(i, 9) * 4f, 3.5f + Hash(i, 5) * 3.5f);
-            for (int i = 0; i < 10; i++) Tree(deco, -12f + Hash(i, 11) * 24f, -4.2f - Hash(i, 12) * 1.2f);
+            // 적 강가 뒤
+            for (int i = 0; i < 16; i++) Tree(deco, -(halfX - 2f) + Hash(i, 11) * (halfX - 2f) * 2f, -4.2f - Hash(i, 12) * 1.2f);
+            // 아군 강가 뒤 (배치 구역 밖, z > 10)
+            for (int i = 0; i < 18; i++) Tree(deco, -(halfX - 1f) + Hash(i, 13) * (halfX - 1f) * 2f, 10.6f + Hash(i, 14) * 2f);
 
             Flag(deco, -3f, 3.6f, 0x0F6E56);
             Flag(deco, 3.5f, 3.4f, 0x0F6E56);
@@ -150,15 +157,6 @@ namespace SalsuPrototype
 
             volley = new GameObject("ArcherVolley", typeof(ArcherVolley)).GetComponent<ArcherVolley>();
             volley.transform.SetParent(world, false);
-        }
-
-        void AddLayout<T>(Transform parent, PlacementZoneMap zones) where T : PlacementLayout
-        {
-            var go = new GameObject(typeof(T).Name, typeof(T));
-            go.transform.SetParent(parent, false);
-            var layout = go.GetComponent<T>();
-            layout.Build(zones);
-            layouts.Add(layout);
         }
 
         void Tree(Transform parent, float x, float z)
@@ -261,7 +259,7 @@ namespace SalsuPrototype
             var archers = new List<ToonUnit>();
             foreach (var p in placement.Placements)
             {
-                if (p.def.kind == PlaceableKind.Dam) continue;
+                if (p.IsStructure) continue;
                 bool archer = p.def.kind == PlaceableKind.Archer;
                 AmbushSquad squad = p.IsAmbush ? new AmbushSquad { x = p.slot.position.x } : null;
 
@@ -316,7 +314,8 @@ namespace SalsuPrototype
             // 늦게 강에 들어온 적도 물마루가 이미 지나갔으므로 들어오는 즉시 휩쓸린다.
             float front = water.FrontX;
             foreach (var u in wading)
-                if (u != null && u.state == UnitState.Wading && front > u.transform.position.x - 0.5f)
+                // 둑은 강 어디에나 쌓을 수 있으므로, 둑보다 상류에 있는 적은 물마루에 휩쓸리지 않는다.
+                if (u != null && u.state == UnitState.Wading && u.transform.position.x > dam.damX - layout.cellSize * 0.5f && front > u.transform.position.x - 0.5f)
                     u.Sweep();
 
             // 물마루가 가까이 온 복병 부대부터 강가로 돌격한다.
@@ -382,11 +381,9 @@ namespace SalsuPrototype
         void DrawPreparationUI()
         {
             GUI.Label(new Rect(Screen.width - 260, 12, 250, 30), $"군량 {placement.Remaining} / {placement.budget}", label);
-            GUI.Label(new Rect(Screen.width - 360, 40, 350, 26),
-                $"배치 방식: {placement.Layout.DisplayName} ({placement.LayoutIndex + 1}/{placement.LayoutCount}) · Tab", label);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
-                ? "1~3으로 고르고 좌클릭으로 배치하세요. 배치한 자리를 다시 누르면 취소돼요. R: 방향 · F: 폭(혼합) · Tab: 배치 방식"
+                ? "1~5로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
                 : placement.Hint;
             GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
 

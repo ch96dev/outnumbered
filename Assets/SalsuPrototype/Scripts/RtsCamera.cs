@@ -17,14 +17,14 @@ namespace SalsuPrototype
         public float pitch = 60f;
         public float distance = 18.5f;
 
-        public float minDistance = 6f, maxDistance = 26f;
+        public float minDistance = 6f, maxDistance = 34f;
         public float minPitch = 25f, maxPitch = 80f;
         public float rotateSpeed = 0.25f;
         public float zoomSpeed = 1.2f;
         public float panSpeed = 8f;
         public bool edgeScroll = false;
         public float edgeSize = 12f;
-        public Vector2 panLimit = new Vector2(11f, 7f);
+        public Vector2 panLimit = new Vector2(18f, 11f);
 
         void LateUpdate()
         {

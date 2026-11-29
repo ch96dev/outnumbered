@@ -15,7 +15,7 @@ namespace SalsuPrototype
 
         [Header("홍수 물마루")]
         public float frontStartX = -8.5f;
-        public float frontSpeed = 4.5f; // 둑(-8.5)에서 지도 끝(13)까지 약 4.8초
+        public float frontSpeed = 4.5f; // 둑(-8.25)에서 지도 끝(20)까지 약 6.3초
         public float surgeHeight = 0.18f;
         public float surgeWidth = 1.5f;
 
@@ -26,7 +26,7 @@ namespace SalsuPrototype
         [Tooltip("강 가장자리(RiverHalfWidth) 바깥으로 수면을 더 펼칠 폭")]
         public float bankMargin = 0.4f;
 
-        const int SegX = 52, SegZ = 36;
+        const int SegX = LowPolyTerrain.SegX, SegZ = LowPolyTerrain.SegZ;
 
         Mesh mesh;
         Vector3[] baseVerts;
