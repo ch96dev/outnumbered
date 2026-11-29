@@ -38,11 +38,13 @@ namespace SalsuPrototype
             bool flat = maxH < maxHeight && (maxH - minH) < maxSlope;
             if (!(onOurBank && farFromRiver && flat)) return CellZone.None;
 
-            // 숲 두 곳 (나무 장식과 같은 범위)
-            bool forest = (center.x > 4.5f && center.x < 11.5f && center.z > 3.8f && center.z < 8.5f)
-                       || (center.x > -11.5f && center.x < -6.5f && center.z > 3.3f && center.z < 8f);
-            return forest ? CellZone.Forest : CellZone.Bank;
+            return IsForest(center.x, center.z) ? CellZone.Forest : CellZone.Bank;
         }
+
+        // 숲 두 곳 (나무 장식과 같은 범위). 배치 구역과 전투 지형(CombatRules.TerrainAt)이 함께 쓴다.
+        public static bool IsForest(float x, float z) =>
+            (x > 4.5f && x < 11.5f && z > 3.8f && z < 8.5f)
+            || (x > -11.5f && x < -6.5f && z > 3.3f && z < 8f);
 
         // 구조물 칸이 강 안인지. 칸 가운데로 판정한다.
         public bool IsRiver(Vector3 center) =>

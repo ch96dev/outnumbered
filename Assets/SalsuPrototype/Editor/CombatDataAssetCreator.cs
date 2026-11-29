@@ -1,0 +1,42 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace SalsuPrototype.EditorTools
+{
+    // 전투 데이터 에셋을 코드 기본값으로 만든다.
+    // - 병종 능력치: Resources/UnitStats/{병종}.asset
+    // - 상성·지형 보정: Resources/CombatRules.asset
+    // 이미 있는 에셋은 건드리지 않는다. 수치는 만든 뒤 인스펙터에서 고친다.
+    public static class CombatDataAssetCreator
+    {
+        const string ResourcesFolder = "Assets/SalsuPrototype/Resources";
+
+        [MenuItem("Outnumbered/전투 데이터 에셋 만들기")]
+        public static void CreateMissing()
+        {
+            string unitFolder = $"{ResourcesFolder}/{UnitStats.ResourceFolder}";
+            Directory.CreateDirectory(unitFolder);
+            int created = 0;
+            foreach (UnitClass c in Enum.GetValues(typeof(UnitClass)))
+            {
+                string path = $"{unitFolder}/{c}.asset";
+                if (AssetDatabase.LoadAssetAtPath<UnitStats>(path) != null) continue;
+                AssetDatabase.CreateAsset(UnitStats.CreateDefault(c), path);
+                created++;
+            }
+
+            string rulesPath = $"{ResourcesFolder}/{CombatRules.ResourcePath}.asset";
+            if (AssetDatabase.LoadAssetAtPath<CombatRules>(rulesPath) == null)
+            {
+                AssetDatabase.CreateAsset(CombatRules.CreateDefault(), rulesPath);
+                created++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[CombatData] 새로 만든 에셋 {created}개 ({ResourcesFolder})");
+        }
+    }
+}

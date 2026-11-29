@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1cb5061302c8bfd40865d18be8e51fab, type: 3}
+  m_Name: CombatRules
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.CombatRules
+  sideMultiplier: 1.25
+  rearMultiplier: 1.5
+  cavalryFlankBonus: 1.2
+  frontHalfAngle: 60
+  matchups:
+  - attacker: 0
+    defender: 3
+    multiplier: 1.5
+    frontOnly: 0
+    note: "\uCC3D\uBCD1\uC740 \uAE30\uBCD1\uC5D0 \uAC15\uD568"
+  - attacker: 3
+    defender: 0
+    multiplier: 0.6
+    frontOnly: 1
+    note: "\uAE30\uBCD1\uC740 \uCC3D\uBCD1 \uC815\uBA74\uC5D0 \uC57D\uD568"
+  - attacker: 1
+    defender: 0
+    multiplier: 1.3
+    frontOnly: 0
+    note: "\uAC80\uBCD1\uC740 \uCC3D\uBCD1\uC5D0 \uAC15\uD568"
+  - attacker: 2
+    defender: 0
+    multiplier: 1.2
+    frontOnly: 0
+    note: "\uAD81\uBCD1\uC740 \uB290\uB9B0 \uBCF4\uBCD1(\uCC3D\uBCD1)\uC5D0 \uAC15\uD568"
+  - attacker: 2
+    defender: 1
+    multiplier: 0.6
+    frontOnly: 0
+    note: "\uAC80\uBCD1\uC740 \uBC29\uD328\uB85C \uD654\uC0B4\uC5D0 \uAC15\uD568"
+  - attacker: 3
+    defender: 2
+    multiplier: 1.6
+    frontOnly: 0
+    note: "\uAE30\uBCD1\uC740 \uAD81\uBCD1\uC5D0 \uAC15\uD568"
+  - attacker: 1
+    defender: 2
+    multiplier: 1.4
+    frontOnly: 0
+    note: "\uAD81\uBCD1\uC740 \uADFC\uC811(\uAC80\uBCD1)\uC5D0 \uC57D\uD568"
+  terrainModifiers:
+  - terrain: 2
+    allClasses: 1
+    unitClass: 0
+    move: 0.7
+    attack: 0.8
+    damageTaken: 1.2
+    note: "\uAC15\uBB3C\uC744 \uD5E4\uCE58\uB294 \uBD80\uB300\uB294 \uB290\uB9AC\uACE0
+      \uC81C\uB300\uB85C \uC2F8\uC6B0\uC9C0 \uBABB\uD55C\uB2E4"
+  - terrain: 1
+    allClasses: 1
+    unitClass: 0
+    move: 1
+    attack: 1
+    damageTaken: 0.85
+    note: "\uC232\uC740 \uBAB8\uC744 \uAC00\uB824 \uC900\uB2E4"
+  - terrain: 1
+    allClasses: 0
+    unitClass: 3
+    move: 0.6
+    attack: 0.7
+    damageTaken: 1
+    note: "\uC232\uC5D0\uC11C \uAE30\uBCD1\uC740 \uB290\uB9AC\uACE0 \uC57D\uD574\uC9C4\uB2E4"

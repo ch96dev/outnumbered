@@ -88,8 +88,9 @@ namespace SalsuPrototype
                         baseY = p.y;
                         break;
                     }
-                    // 강물을 헤치고 걷는다 (창병 기본값이면 약 0.5m/초, 강 한가운데까지 약 6초)
-                    var stepA = flatA.normalized * Mathf.Min(stats.WadingSpeed * Time.deltaTime, flatA.magnitude);
+                    // 걷기 속도 × 지형 보정 (강물 안에서는 느려진다. 창병 기본값이면 물속 약 0.5m/초)
+                    float speedA = stats.moveSpeed * CombatRules.Current.MoveMultiplier(stats.unitClass, CombatRules.TerrainAt(p.x, p.z));
+                    var stepA = flatA.normalized * Mathf.Min(speedA * Time.deltaTime, flatA.magnitude);
                     p.x += stepA.x;
                     p.z += stepA.z;
                     p.y = Mathf.Max(LowPolyTerrain.Height(p.x, p.z), wadeHeight) + Mathf.Abs(Mathf.Sin(t * 8f + seed * 6f)) * 0.03f;
@@ -103,7 +104,8 @@ namespace SalsuPrototype
                         state = UnitState.Arrived;
                         break;
                     }
-                    var step = flat.normalized * Mathf.Min(stats.ChargeSpeed * Time.deltaTime, flat.magnitude);
+                    float speed = stats.ChargeSpeed * CombatRules.Current.MoveMultiplier(stats.unitClass, CombatRules.TerrainAt(p.x, p.z));
+                    var step = flat.normalized * Mathf.Min(speed * Time.deltaTime, flat.magnitude);
                     p.x += step.x;
                     p.z += step.z;
                     p.y = LowPolyTerrain.Height(p.x, p.z) + Mathf.Abs(Mathf.Sin(t * 10f + seed * 6f)) * 0.05f;

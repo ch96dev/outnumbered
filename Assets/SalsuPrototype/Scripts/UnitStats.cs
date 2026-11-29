@@ -8,16 +8,15 @@ namespace SalsuPrototype
     public enum UnitClass { Spearman, Swordsman, Archer, Cavalry }
 
     // 병종 하나의 능력치. 부대(병사 6명 모델) 단위 값이다 (GDD [제안] "부대 단위로 체력, 공격력, ...").
-    // 에셋은 Resources/UnitStats/{병종}.asset 에 있고, 메뉴 Outnumbered > 병종 데이터 에셋 만들기로 없는 것을 만든다.
-    // 수치는 모두 임시값이다. 전투 계산을 만들며 맞춘다.
+    // 에셋은 Resources/UnitStats/{병종}.asset 에 있고, 메뉴 Outnumbered > 전투 데이터 에셋 만들기로 없는 것을 만든다.
+    // 수치는 모두 임시값이다. 전투 계산을 만들며 맞춘다. 지형에 따른 속도 보정은 CombatRules에 있다.
     [CreateAssetMenu(menuName = "Outnumbered/Unit Stats", fileName = "UnitStats")]
     public class UnitStats : ScriptableObject
     {
         public const string ResourceFolder = "UnitStats";
 
-        // 모든 병종에 같은 비율로 적용하는 이동 규칙. 걷기 속도(moveSpeed)에 곱한다.
-        public const float ChargeSpeedFactor = 2f;    // 돌격(복병이 강가로 달려 나갈 때)
-        public const float WadingSpeedFactor = 0.7f;  // 강물을 헤치고 걸을 때
+        // 돌격(복병이 강가로 달려 나갈 때) 속도 = 걷기 속도 × 이 값. 모든 병종 공통.
+        public const float ChargeSpeedFactor = 2f;
 
         public UnitClass unitClass;
         public string displayName;
@@ -39,7 +38,6 @@ namespace SalsuPrototype
         public float maxMorale = 100f;
 
         public float ChargeSpeed => moveSpeed * ChargeSpeedFactor;
-        public float WadingSpeed => moveSpeed * WadingSpeedFactor;
 
         static readonly Dictionary<UnitClass, UnitStats> cache = new Dictionary<UnitClass, UnitStats>();
 
@@ -50,7 +48,7 @@ namespace SalsuPrototype
             stats = Resources.Load<UnitStats>($"{ResourceFolder}/{unitClass}");
             if (stats == null)
             {
-                Debug.LogWarning($"[UnitStats] Resources/{ResourceFolder}/{unitClass}.asset 이 없어 코드 기본값을 씁니다. 메뉴 Outnumbered > 병종 데이터 에셋 만들기");
+                Debug.LogWarning($"[UnitStats] Resources/{ResourceFolder}/{unitClass}.asset 이 없어 코드 기본값을 씁니다. 메뉴 Outnumbered > 전투 데이터 에셋 만들기");
                 stats = CreateDefault(unitClass);
             }
             cache[unitClass] = stats;
