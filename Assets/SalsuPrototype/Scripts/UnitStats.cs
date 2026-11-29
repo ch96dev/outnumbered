@@ -37,6 +37,10 @@ namespace SalsuPrototype
         [Tooltip("사기. 바닥나면 부대가 무너져 도주한다")]
         public float maxMorale = 100f;
 
+        [Header("지형 규칙")]
+        [Tooltip("숲에 두면 숨어 있다가 복병으로 돌격하는 보병인지 (GDD [확정] 숲 복병은 지형 규칙. 창병·검병)")]
+        public bool hidesInForest;
+
         public float ChargeSpeed => moveSpeed * ChargeSpeedFactor;
 
         static readonly Dictionary<UnitClass, UnitStats> cache = new Dictionary<UnitClass, UnitStats>();
@@ -66,9 +70,11 @@ namespace SalsuPrototype
             {
                 case UnitClass.Spearman:
                     s.Set("창병", health: 120f, attack: 8f, range: 1.2f, interval: 1.2f, speed: 0.7f, morale: 100f);
+                    s.hidesInForest = true;
                     break;
                 case UnitClass.Swordsman:
                     s.Set("검병", health: 110f, attack: 10f, range: 0.8f, interval: 1.0f, speed: 0.8f, morale: 100f);
+                    s.hidesInForest = true;
                     break;
                 case UnitClass.Archer:
                     s.Set("궁병", health: 70f, attack: 7f, range: 8f, interval: 1.6f, speed: 0.8f, morale: 80f);

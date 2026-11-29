@@ -6,7 +6,7 @@ namespace SalsuPrototype
 {
     // 배치 구역.
     // - Bank: 아군 강가(평평하고 강에서 충분히 떨어진 곳). 부대를 놓는다
-    // - Forest: 숲 속. 여기 둔 창병은 복병이 된다
+    // - Forest: 숲 속. 여기 둔 보병(UnitStats.hidesInForest: 창병·검병)은 복병이 된다
     // - River: 강 안. 구조물 재료(흙·나무·돌)만 놓는다. 강을 가로질러 끝까지 이으면 둑이 된다
     public enum CellZone { None, Bank, Forest, River }
 

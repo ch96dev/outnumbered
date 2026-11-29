@@ -20,3 +20,4 @@ MonoBehaviour:
   attackInterval: 1.2
   moveSpeed: 0.7
   maxMorale: 100
+  hidesInForest: 1

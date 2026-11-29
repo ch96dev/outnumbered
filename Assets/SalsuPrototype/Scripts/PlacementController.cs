@@ -18,6 +18,10 @@ namespace SalsuPrototype
         // 부대 항목의 병종. 구조물 재료에는 쓰지 않는다.
         public static UnitClass UnitClassOf(PlaceableKind kind) =>
             kind == PlaceableKind.Archer ? UnitClass.Archer : UnitClass.Spearman;
+
+        // 이 부대를 이 구역에 두면 복병이 되는지. 병종 데이터의 hidesInForest를 따른다.
+        public static bool IsAmbushIn(PlaceableKind kind, CellZone zone) =>
+            !IsStructure(kind) && zone == CellZone.Forest && UnitStats.Get(UnitClassOf(kind)).hidesInForest;
     }
 
     // 배치할 수 있는 항목 정의. 나중에 ScriptableObject로 옮기기 쉽도록 데이터만 둔다.
@@ -46,7 +50,8 @@ namespace SalsuPrototype
         public readonly List<GameObject> models = new List<GameObject>();
         public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 화살표
         public bool IsStructure => Placeables.IsStructure(def.kind);
-        public bool IsAmbush => def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest;
+        // 숲 복병은 지형 규칙 (GDD [확정]): 숲에 둔 보병(숲에 숨는 병종)은 모두 복병이 된다.
+        public bool IsAmbush => !IsStructure && Placeables.IsAmbushIn(def.kind, slot.zone);
     }
 
     // 준비 단계의 배치 입력과 규칙. 자리 계산은 PlacementLayout(혼합 방식)에 맡긴다.
@@ -238,7 +243,10 @@ namespace SalsuPrototype
                 foreach (var c in cells) if (placements.Exists(p => p.IsStructure && p.slot.key == c)) filled++;
                 return $"{def.displayName} · 군량 {def.cost} · 강을 가로질러 끝까지 이으면 둑이 돼요 (이 줄 {filled}/{cells.Count}칸) · 드래그로 이어 놓기";
             }
-            if (def.kind == PlaceableKind.Spearman && slot.zone == CellZone.Forest) return "숲에 둔 창병은 복병이 돼요. 물이 쏟아지면 돌격합니다";
+            if (slot.zone == CellZone.Forest)
+                return Placeables.IsAmbushIn(def.kind, slot.zone)
+                    ? $"숲에 둔 {def.displayName}은(는) 복병이 돼요. 물이 쏟아지면 돌격합니다"
+                    : $"숲에 둔 {def.displayName}은(는) 복병이 되지 않아요 (숲에 숨는 건 창병·검병 같은 보병). 숲에서는 피해를 조금 덜 받아요";
             return $"{def.displayName} · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
         }
 

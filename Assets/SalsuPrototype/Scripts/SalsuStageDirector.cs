@@ -343,7 +343,7 @@ namespace SalsuPrototype
             if (phase == Phase.Ambush && water.FloodTime > sweptMessageDelay)
                 message = ambushSquads.Count > 0
                     ? $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 숨어 있던 복병이 돌격합니다."
-                    : $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 창병을 숨겨 두면 복병으로 쓸 수 있어요.";
+                    : $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 창병 같은 보병을 숨겨 두면 복병으로 쓸 수 있어요.";
 
             if (phase == Phase.Ambush && sweptCount >= wadingTotal && ambushSquads.TrueForAll(s => s.Arrived))
             {
