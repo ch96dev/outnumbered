@@ -257,6 +257,7 @@ namespace SalsuPrototype
         {
             if (phase != Phase.Preparation) return;
             placement.SetActive(false);
+            StructureMap.Build(layout, placement.Placements, Team.Goguryeo);   // 땅 칸 구조물(목책·말뚝·참호)의 효과
 
             // 배치한 부대마다 Squad를 만든다. 병사 모델은 이미 진형 자리에 서 있다.
             foreach (var p in placement.Placements)

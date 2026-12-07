@@ -68,6 +68,12 @@ namespace SalsuPrototype
         public Squad target { get; private set; }
         float seekTimer, attackTimer;
 
+        // 구조물 (StructureMap). MoveTo가 이번 프레임 이동을 막은 칸을 적어 둔다.
+        Vector2Int? blockedCell;
+        Vector2Int lastCell = new Vector2Int(int.MinValue, int.MinValue);   // 말뚝 피해는 칸에 들어올 때 한 번
+        // 남의 목책을 부수고 있다 (병사 모델이 싸우는 것처럼 들썩인다).
+        public bool IsBashing { get; private set; }
+
         public bool IsArcher => stats.unitClass == UnitClass.Archer;
         public bool IsRanged => stats.range > 2f;
         public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging || state == SquadState.Approach
@@ -181,6 +187,17 @@ namespace SalsuPrototype
             }
         }
 
+        // 구조물(말뚝)에 다친다. 공격자가 없으니 맞서지는 않는다.
+        public void TakeStructureDamage(float damage)
+        {
+            if (!IsAlive) return;
+            health -= damage;
+            morale -= damage * CombatRules.Current.moraleLossPerDamage;
+            UpdateCasualties();
+            if (health <= 0f) { Die(); return; }
+            if (morale <= 0f) Break();
+        }
+
         public void LoseMorale(float amount)
         {
             if (!IsAlive) return;
@@ -271,6 +288,7 @@ namespace SalsuPrototype
         void Update()
         {
             Speed = 0f;
+            IsBashing = false;
             var rules = CombatRules.Current;
             if (hidden && state != SquadState.Idle) hidden = false;   // 나서는 순간 드러난다
 
@@ -278,7 +296,8 @@ namespace SalsuPrototype
             {
                 case SquadState.Advancing:
                 case SquadState.Charging:
-                    if (MoveTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed))
+                    // 부술 수 없는 구조물(자기 편 목책, 기병 앞의 참호)에 막히면 그 앞을 도착 지점으로 삼는다.
+                    if (MoveTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed) || HandleBlocked())
                     {
                         post = position;
                         postYaw = yaw;
@@ -306,6 +325,7 @@ namespace SalsuPrototype
                     }
                     if (InReach(target)) { state = SquadState.Attack; break; }
                     MoveTo(target.position, stats.moveSpeed, stopShort: ReachTo(target) * 0.9f);
+                    HandleBlocked();   // 남의 목책이면 부수고, 부술 수 없으면 그 앞에서 기다린다
                     break;
 
                 case SquadState.Attack:
@@ -328,6 +348,13 @@ namespace SalsuPrototype
 
                 case SquadState.Return:
                     if (MoveTo(post, stats.moveSpeed)) state = homeState;
+                    else if (HandleBlocked())
+                    {
+                        // 자리로 가는 길이 막혔다 → 선 자리를 새 자리로 삼는다
+                        post = position;
+                        postYaw = yaw;
+                        state = homeState;
+                    }
                     else if ((seekTimer -= Time.deltaTime) <= 0f)
                     {
                         // 돌아가는 길에도 새 적이 자리 둘레에 오면 다시 맞선다.
@@ -339,6 +366,7 @@ namespace SalsuPrototype
 
                 case SquadState.Flee:
                     MoveTo(moveTarget, stats.moveSpeed * rules.fleeSpeedFactor);
+                    HandleBlocked();
                     if (Mathf.Abs(position.z) > LowPolyTerrain.SizeZ * 0.5f + 0.5f)
                     {
                         foreach (var m in members) if (m != null) Destroy(m.gameObject);
@@ -373,14 +401,80 @@ namespace SalsuPrototype
             float dist = flat.magnitude - stopShort;
             if (dist < ArriveDistance) return true;
 
-            Speed = baseSpeed * CombatRules.Current.MoveMultiplier(stats.unitClass, CombatRules.TerrainAt(position.x, position.z));
-            var step = flat.normalized * Mathf.Min(Speed * Time.deltaTime, dist);
+            Speed = baseSpeed * CombatRules.Current.MoveMultiplier(stats.unitClass, CombatRules.TerrainAt(position.x, position.z))
+                    * StructureMap.MoveMultiplier(stats.unitClass, position);   // 말뚝·참호를 지나는 동안 느려진다
+            var dir = flat / flat.magnitude;
+            var step = dir * Mathf.Min(Speed * Time.deltaTime, dist);
+            Face(point);
+            if (FindBlock(position, position + step, dir, out var cell))
+            {
+                blockedCell = cell;
+                Speed = 0f;
+                return false;
+            }
             position.x += step.x;
             position.z += step.z;
             position.y = LowPolyTerrain.Height(position.x, position.z);
-            Face(point);
             SquadSpatialIndex.Move(this);
+            EnterCell();
             return false;
+        }
+
+        // ---------- 구조물 ----------
+
+        // from → to로 움직일 때 진형 앞줄이 막는 구조물 칸에 새로 들어가는가. 여러 칸이면 가운데에 가까운 칸.
+        // 앞줄을 0.4m 간격으로 짚어 본다 (구조물 칸 0.5m보다 촘촘하게). 이미 걸쳐 있던 칸은 막지 않는다.
+        bool FindBlock(Vector3 from, Vector3 to, Vector3 dir, out Vector2Int cell)
+        {
+            cell = default;
+            if (StructureMap.Count == 0) return false;
+            var half = SquadFormation.HalfExtents(Mathf.Min(columns, Mathf.Max(1, members.Count)));
+            var right = new Vector3(dir.z, 0f, -dir.x);
+            int n = Mathf.Max(2, Mathf.CeilToInt(half.x * 2f / 0.4f) + 1);
+            float best = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < n; i++)
+            {
+                float t = Mathf.Lerp(-half.x, half.x, i / (n - 1f));
+                var offset = dir * half.y + right * t;
+                var next = StructureMap.CellOf(to + offset);
+                if (!StructureMap.Blocks(next, stats.unitClass) || StructureMap.CellOf(from + offset) == next) continue;
+                if (state == SquadState.Flee && StructureMap.IsOwnedBy(next, team)) continue;   // 달아날 때는 자기 편 구조물 사이로 빠져나간다
+                if (Mathf.Abs(t) >= best) continue;
+                best = Mathf.Abs(t);
+                cell = next;
+                found = true;
+            }
+            return found;
+        }
+
+        // 이번 프레임 이동이 구조물에 막혔으면 처리한다. 남의 목책이면 공격 주기마다 칸을 부수고(부서지면 지나감),
+        // 부술 수 없으면(자기 편 목책, 기병 앞의 참호) 멈춰야 하므로 true.
+        bool HandleBlocked()
+        {
+            if (!blockedCell.HasValue) return false;
+            var cell = blockedCell.Value;
+            blockedCell = null;
+            if (!StructureMap.CanBash(cell, team)) return true;
+            IsBashing = true;
+            if ((attackTimer -= Time.deltaTime) <= 0f)
+            {
+                attackTimer = stats.attackInterval;
+                StructureMap.Damage(cell, stats.attack);
+            }
+            return false;
+        }
+
+        // 부대 가운데가 새 칸에 들어왔다. 움직이는 기병이 말뚝 칸에 들어오면 피해를 받는다 (돌격 기병 피해).
+        void EnterCell()
+        {
+            if (StructureMap.Count == 0) return;
+            var cell = StructureMap.CellOf(position);
+            if (cell == lastCell) return;
+            lastCell = cell;
+            if (state != SquadState.Approach && state != SquadState.Charging && state != SquadState.Advancing) return;
+            float damage = StructureMap.ChargeDamage(cell, stats.unitClass);
+            if (damage > 0f) TakeStructureDamage(damage);
         }
 
         // point 쪽으로 몸을 돌린다 (진형도 같이 돈다).
