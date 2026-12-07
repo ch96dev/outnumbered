@@ -15,9 +15,9 @@ MonoBehaviour:
   unitClass: 2
   displayName: "\uAD81\uBCD1"
   maxHealth: 70
-  attack: 7
+  attack: 5
   range: 8
-  attackInterval: 1.6
+  attackInterval: 2.5
   moveSpeed: 0.8
   maxMorale: 80
   hidesInForest: 0

@@ -3,74 +3,70 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    // 궁병 부대가 사거리 안의 가장 가까운 적 부대에 포물선으로 화살을 쏘는 연출.
-    // 화살은 미리 만들어 둔 풀(pool)을 재사용한다. 피해 계산은 아직 없다.
+    // 궁병 부대의 일제 사격. 부대가 공격 주기마다 Fire를 부르면 화살 몇 발을 포물선으로 날리고,
+    // 피해를 싣는 화살 한 발이 떨어질 때 대상 부대에 한 번 맞힌다 (Squad.TakeHit).
+    // 대상 선택·공격 주기는 부대 상태 머신(Squad)이 정하고, 여기서는 날아가는 시간과 모양만 맡는다.
+    // 화살 오브젝트는 풀(pool)로 재사용한다.
     public class ArcherVolley : MonoBehaviour
     {
-        public int arrowCount = 12;
-        public float flightTime = 1.4f;
+        public int arrowsPerVolley = 3;      // 한 번 쏠 때 날리는 화살 모델 수 (연출)
+        public float flightTime = 1.2f;      // 화살이 떨어지기까지 (초). 이 사이에 대상이 죽거나 휩쓸리면 피해는 없다
+        public float spreadDelay = 0.15f;    // 한 일제 사격 안에서 화살마다 늦게 쏘는 최대 시간 (초)
         public float arcHeight = 1.6f;
-
-        readonly List<Squad> archers = new List<Squad>();
-        Arrow[] arrows;
-        bool active = true;
 
         class Arrow
         {
             public Transform tr;
             public Vector3 from, to;
-            public float t;
+            public float t;               // 0~1 진행. 음수면 아직 쏘기 전(지연)
+            public Squad attacker, target;
+            public bool carriesHit;       // 이 화살이 떨어질 때 피해를 준다 (일제 사격마다 한 발)
+            public bool busy;
         }
 
-        public void Setup(IEnumerable<Squad> archerSquads)
-        {
-            archers.Clear(); archers.AddRange(archerSquads);
+        readonly List<Arrow> arrows = new List<Arrow>();
 
-            arrows = new Arrow[arrowCount];
-            for (int i = 0; i < arrowCount; i++)
+        // 궁병 부대가 공격 주기마다 부른다 (Squad.OnRangedAttack).
+        public void Fire(Squad attacker, Squad target)
+        {
+            for (int i = 0; i < arrowsPerVolley; i++)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(go.GetComponent<Collider>());
-                go.name = "Arrow";
-                go.transform.SetParent(transform, false);
-                go.transform.localScale = new Vector3(0.025f, 0.025f, 0.4f);
-                go.GetComponent<MeshRenderer>().sharedMaterial = LowPolyMaterials.Get(0x412402);
-                arrows[i] = new Arrow { tr = go.transform, t = Random.value };
-                Retarget(arrows[i]);
-            }
-        }
-
-        public void Stop()
-        {
-            active = false;
-            if (arrows == null) return;
-            foreach (var a in arrows) a.tr.gameObject.SetActive(false);
-        }
-
-        // 아무 궁병 부대나 골라, 그 부대의 사거리(UnitStats.range) 안에서 가장 가까운 적 부대에 쏜다.
-        // 적 찾기는 공간 해싱(SquadSpatialIndex)으로 한다. 사거리 안에 적이 없는 궁병은 건너뛴다.
-        void Retarget(Arrow a)
-        {
-            archers.RemoveAll(s => s == null || !s.IsAlive);
-            int start = archers.Count > 0 ? Random.Range(0, archers.Count) : 0;
-            for (int k = 0; k < archers.Count; k++)
-            {
-                var archer = archers[(start + k) % archers.Count];
-                var target = SquadSpatialIndex.NearestEnemy(archer, archer.stats.range);
-                if (target == null) continue;
-                a.from = RandomMember(archer) + Vector3.up * 0.55f;
+                var a = Take();
+                a.attacker = attacker;
+                a.target = target;
+                a.carriesHit = i == 0;
+                a.from = RandomMember(attacker) + Vector3.up * 0.55f;
                 a.to = RandomMember(target) + Vector3.up * 0.4f;
-                a.tr.gameObject.SetActive(true);
-                return;
+                a.t = i == 0 ? 0f : -Random.value * spreadDelay / flightTime;
+                a.busy = true;
+                a.tr.gameObject.SetActive(a.t >= 0f);
             }
-            a.tr.gameObject.SetActive(false);
+        }
+
+        Arrow Take()
+        {
+            foreach (var a in arrows) if (!a.busy) return a;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(go.GetComponent<Collider>());
+            go.name = "Arrow";
+            go.transform.SetParent(transform, false);
+            go.transform.localScale = new Vector3(0.025f, 0.025f, 0.4f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = LowPolyMaterials.Get(0x412402);
+            var arrow = new Arrow { tr = go.transform };
+            arrows.Add(arrow);
+            return arrow;
         }
 
         // 부대의 병사 모델 중 하나의 위치 (모델이 없으면 부대 가운데).
         static Vector3 RandomMember(Squad s)
         {
-            var alive = s.members.FindAll(m => m != null);
-            return alive.Count > 0 ? alive[Random.Range(0, alive.Count)].transform.position : s.position;
+            int count = 0;
+            foreach (var m in s.members) if (m != null) count++;
+            if (count == 0) return s.position;
+            int pick = Random.Range(0, count);
+            foreach (var m in s.members)
+                if (m != null && pick-- == 0) return m.transform.position;
+            return s.position;
         }
 
         Vector3 Eval(Arrow a, float t)
@@ -82,16 +78,21 @@ namespace SalsuPrototype
 
         void Update()
         {
-            if (!active || arrows == null) return;
             foreach (var a in arrows)
             {
+                if (!a.busy) continue;
                 a.t += Time.deltaTime / flightTime;
+                if (a.t < 0f) continue;
+                if (!a.tr.gameObject.activeSelf) a.tr.gameObject.SetActive(true);
                 if (a.t >= 1f)
                 {
-                    a.t = 0f;
-                    Retarget(a);
+                    // 떨어졌다. 쏜 부대가 그사이 도주했어도 이미 쏜 화살은 맞는다. 대상이 끝났으면(죽음·도주·휩쓸림) 피해 없음.
+                    if (a.carriesHit && a.attacker != null && a.target != null && a.target.IsAlive) a.target.TakeHit(a.attacker);
+                    a.busy = false;
+                    a.attacker = a.target = null;
+                    a.tr.gameObject.SetActive(false);
+                    continue;
                 }
-                if (!a.tr.gameObject.activeSelf) continue;
                 var pos = Eval(a, a.t);
                 var next = Eval(a, Mathf.Min(a.t + 0.03f, 1f));
                 a.tr.position = pos;

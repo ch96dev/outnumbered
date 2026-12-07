@@ -43,7 +43,7 @@ namespace SalsuPrototype
         readonly List<Squad> ambushSquads = new List<Squad>();  // 숲 복병 부대
         readonly HashSet<Squad> chargeOrdered = new HashSet<Squad>();
         readonly List<Squad> allSquads = new List<Squad>();    // 양쪽 모든 부대 (휩쓸림 판정)
-        int wadingTotal;   // 강을 건너는 적 병사 모델 수 (화면 문구는 병사 수로 센다)
+        int enemyTotal;    // 적 병사 모델 수 (예비대 포함. 화면 문구는 병사 수로 센다)
         int sweptCount;
         string message = "";
 
@@ -220,8 +220,13 @@ namespace SalsuPrototype
             }
             var squad = Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(suiSoldierClass), center, 0f, EnemyColumns, models);
             // 기본은 예비대: 제자리에 있다가 공격받으면 맞선다 (2026-11-29 사용자 결정. 나중에 함께 돌격으로 바꿀 수 있음).
-            // 도하 부대는 SpawnWadingEnemies에서 공격형으로 바꾼다.
+            // 궁병 화살을 맞아 깨어나면 공격형이 되어 강을 건너온다 (2026-12-06 사용자 결정).
+            // 도하 부대는 SpawnWadingEnemies에서 처음부터 공격형으로 바꾼다.
             squad.holdUntilAttacked = true;
+            squad.aggressiveWhenWoken = true;
+            // 휩쓸린 수는 도하 부대와 깨어난 예비대를 모두 센다.
+            squad.OnMemberSweptAway = _ => sweptCount++;
+            enemyTotal += squad.members.Count;
             allSquads.Add(squad);
             squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
             return squad;
@@ -236,16 +241,13 @@ namespace SalsuPrototype
         // 강에 있는 몇 초 사이에 둑을 무너뜨려야 휩쓸 수 있다.
         void SpawnWadingEnemies()
         {
-            wadingTotal = 0;
             foreach (float sx in wadingSquadX)
             {
                 float x = sx + 0.45f;
                 var squad = SpawnEnemySquad(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x) - 2.6f));
                 squad.holdUntilAttacked = false;
                 squad.aggressive = true;
-                squad.OnMemberSweptAway = _ => sweptCount++;
                 wading.Add(squad);
-                wadingTotal += squad.members.Count;
             }
         }
 
@@ -257,16 +259,15 @@ namespace SalsuPrototype
             placement.SetActive(false);
 
             // 배치한 부대마다 Squad를 만든다. 병사 모델은 이미 진형 자리에 서 있다.
-            var archers = new List<Squad>();
             foreach (var p in placement.Placements)
             {
                 if (p.IsStructure) continue;
                 foreach (var go in p.models) go.transform.SetParent(UnitsRoot, true);
                 var squad = Squad.Create(SquadsRoot, Team.Goguryeo, UnitStats.Get(Placeables.UnitClassOf(p.def.kind)),
                     p.slot.position, p.slot.yaw, p.slot.Columns, p.models);
-                if (squad.IsArcher) archers.Add(squad);
+                if (squad.IsRanged) squad.OnRangedAttack = volley.Fire;   // 화살이 떨어질 때 피해를 준다
                 allSquads.Add(squad);
-            squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
+                squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
                 if (p.IsAmbush)
                 {
                     squad.hidden = true;   // 숨은 복병은 적이 노리지 않는다. 자리 둘레로 적이 오거나 돌격 명령을 받으면 드러난다
@@ -275,7 +276,6 @@ namespace SalsuPrototype
             }
 
             SpawnWadingEnemies();
-            volley.Setup(archers);
             phase = Phase.Crossing;
             message = dam.IsBuilt
                 ? "적이 강으로 다가오고 있어요. 모두 강에 들어왔을 때 둑을 무너뜨리세요."
@@ -286,7 +286,6 @@ namespace SalsuPrototype
         {
             if (phase != Phase.Crossing || !dam.IsBuilt) return;
             dam.Break();
-            volley.Stop();
             phase = Phase.Flooding;
             int inRiver = 0;
             foreach (var s in wading) if (InRiver(s)) inRiver += s.members.Count;
@@ -348,9 +347,9 @@ namespace SalsuPrototype
                     ? $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 숨어 있던 복병이 돌격합니다."
                     : $"강을 건너던 적 {sweptCount}명이 휩쓸렸어요. 숲에 창병 같은 보병을 숨겨 두면 복병으로 쓸 수 있어요.";
 
-            // 승리: 강을 건너던 적이 모두 끝났고(휩쓸려 떠내려감·전멸·도주), 복병이 모두 강가에 닿음.
+            // 승리: 움직인 적(도하 부대, 화살에 깨어난 예비대)이 모두 끝났고(휩쓸려 떠내려감·전멸·도주), 복병이 모두 강가에 닿음.
             // 일반적인 "적 격퇴" 승리는 ROADMAP 승리 판정 항목에서 만든다.
-            if (phase == Phase.Ambush && wading.TrueForAll(WadingSquadDone)
+            if (phase == Phase.Ambush && allSquads.TrueForAll(s => s == null || s.team != Team.Sui || s.holdUntilAttacked || EnemySquadDone(s))
                 && ambushSquads.TrueForAll(s => s == null || s.state != SquadState.Charging))
             {
                 phase = Phase.Victory;
@@ -361,7 +360,7 @@ namespace SalsuPrototype
         static bool InRiver(Squad s) =>
             s != null && s.IsAlive && CombatRules.TerrainAt(s.position.x, s.position.z) == BattleTerrain.River;
 
-        static bool WadingSquadDone(Squad s) =>
+        static bool EnemySquadDone(Squad s) =>
             s == null || s.state == SquadState.Dead || s.state == SquadState.Flee
             || (s.state == SquadState.Swept && s.members.TrueForAll(m => m == null));
 
@@ -424,7 +423,7 @@ namespace SalsuPrototype
 
         void DrawBattleUI()
         {
-            GUI.Label(new Rect(Screen.width - 260, 12, 250, 30), $"휩쓸린 적 {sweptCount} / {wadingTotal}", label);
+            GUI.Label(new Rect(Screen.width - 260, 12, 250, 30), $"휩쓸린 적 {sweptCount} / {enemyTotal}", label);
             GUI.Box(new Rect(16, Screen.height - 150, Screen.width - 32, 60), message, box);
 
             float bw = 260, by = Screen.height - 76;

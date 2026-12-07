@@ -17,7 +17,8 @@ namespace SalsuPrototype
     // 전투 규칙 (GDD 전투 계산 절):
     // - 아군은 자리 지킴(지역 방어) [확정]: 자리(post)에서 leashRadius 안으로 들어온 적만 노린다. 쫓다가 자리에서 그보다 멀어지면 돌아간다.
     // - 적군은 공격형(aggressive) [확정]: 맵 전체에서 가장 가까운 아군(숨은 복병 제외)을 찾아 공격하러 온다.
-    // - 공격: 공격 주기마다 공격력 × CombatRules.DamageMultiplier(상성·방향·지형)만큼 피해. 궁병 피해는 화살 항목에서 붙인다.
+    // - 공격: 공격 주기마다 공격력 × CombatRules.DamageMultiplier(상성·방향·지형)만큼 피해.
+    //   궁병은 OnRangedAttack으로 화살을 쏘고, 화살이 떨어질 때 피해를 준다 (ArcherVolley).
     // - 사기 [확정]: 받은 피해만큼 깎이고, 측면·후방을 맞으면 더 깎이고, 가까운 아군이 무너지거나 전멸하면 한 번 크게 깎인다.
     // - 도주 [확정]: 사기가 0이 되면 자기 쪽 맵 끝으로 달아나 사라진다. 도주 중에는 공격 대상이 아니다.
     public class Squad : MonoBehaviour
@@ -44,6 +45,10 @@ namespace SalsuPrototype
 
         // 참이면 먼저 적을 찾지 않는다 (숨은 복병, 강 한가운데서 기다리는 적). 공격받으면 풀린다.
         public bool holdUntilAttacked;
+
+        // 참이면 기다리다(holdUntilAttacked) 공격받아 깨어날 때 공격형이 된다 (적 예비대: 화살을 맞으면 강을 건너온다,
+        // 2026-12-06 사용자 결정). 거짓이면 깨어나도 자리 지킴을 따른다 (아군 복병).
+        public bool aggressiveWhenWoken;
 
         // 행동 방식 (2026-11-29 사용자 결정): 아군은 지역 방어(자리 지킴), 적군은 공격형 — 가장 가까운 아군을 찾아 공격하러 온다.
         public bool aggressive;
@@ -76,6 +81,9 @@ namespace SalsuPrototype
 
         public System.Action<ToonUnit> OnMemberSweptAway;
         public System.Action<Squad> OnBroken;   // 도주하거나 전멸한 순간
+        // 원거리 부대가 공격 주기마다 부른다 (쏜 부대, 대상). 피해는 받은 쪽이 화살이 닿을 때 TakeHit으로 준다.
+        // 비어 있으면 바로 피해를 준다.
+        public System.Action<Squad, Squad> OnRangedAttack;
 
         static readonly List<Squad> nearby = new List<Squad>();
 
@@ -164,6 +172,7 @@ namespace SalsuPrototype
             if (morale <= 0f) { Break(); return; }
 
             // 공격받으면 기다림이 풀리고, 싸우고 있지 않으면 공격자에게 맞선다.
+            if (holdUntilAttacked && aggressiveWhenWoken) aggressive = true;
             holdUntilAttacked = false;
             if ((state == SquadState.Idle || state == SquadState.Wading || state == SquadState.Return) && (!IsRanged || InReach(attacker)))
             {
@@ -311,8 +320,9 @@ namespace SalsuPrototype
                     if ((attackTimer -= Time.deltaTime) <= 0f)
                     {
                         attackTimer = stats.attackInterval;
-                        // 궁병 피해는 화살이 날아가 닿을 때 준다 (ROADMAP "궁병 화살이 실제 피해" 항목). 지금은 근접만 피해를 준다.
-                        if (!IsRanged) target.TakeHit(this);
+                        // 궁병은 화살을 쏘고, 피해는 화살이 떨어질 때 준다 (ArcherVolley).
+                        if (IsRanged && OnRangedAttack != null) OnRangedAttack(this, target);
+                        else target.TakeHit(this);
                     }
                     break;
 

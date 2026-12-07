@@ -77,7 +77,7 @@ namespace SalsuPrototype
                     s.hidesInForest = true;
                     break;
                 case UnitClass.Archer:
-                    s.Set("궁병", health: 70f, attack: 7f, range: 8f, interval: 1.6f, speed: 0.8f, morale: 80f);
+                    s.Set("궁병", health: 70f, attack: 5f, range: 8f, interval: 2.5f, speed: 0.8f, morale: 80f);
                     break;
                 case UnitClass.Cavalry:
                     s.Set("기병", health: 100f, attack: 12f, range: 0.9f, interval: 1.1f, speed: 1.8f, morale: 100f);
