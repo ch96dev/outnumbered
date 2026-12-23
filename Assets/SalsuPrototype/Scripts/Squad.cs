@@ -25,6 +25,10 @@ namespace SalsuPrototype
     {
         const float TurnSpeed = 240f;      // 도/초. 이동·공격 방향으로 몸을 돌리는 빠르기
         const float ArriveDistance = 0.03f;
+        const float MaxPersonalRadius = 1.5f;   // 이웃 부대를 찾을 때 상대 반지름의 최댓값 (m)
+        const float OverlapSlack = 0.03f;       // 이만큼 겹친 것은 그냥 둔다 (떨림 방지, m)
+        const float FightingShare = 0.2f;       // 싸우는 부대와 다가가는 부대가 겹치면 싸우는 쪽이 비키는 몫
+        const float CrowdedArrive = 0.8f;       // 목표 자리를 다른 부대가 차지했으면 이 안에서 도착한 것으로 친다 (m)
         const float CorpseTime = 4f;       // 전멸한 부대 오브젝트를 지우기까지 (병사 쓰러지는 연출 시간)
 
         public Team team;
@@ -281,7 +285,7 @@ namespace SalsuPrototype
                 case SquadState.Advancing:
                 case SquadState.Charging:
                     // 부술 수 없는 구조물(자기 편 목책, 기병 앞의 참호)에 막히면 그 앞을 도착 지점으로 삼는다.
-                    if (FollowTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed) || HandleBlocked())
+                    if (FollowTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed) || CrowdedAt(moveTarget) || HandleBlocked())
                     {
                         post = position;
                         postYaw = yaw;
@@ -373,6 +377,8 @@ namespace SalsuPrototype
                     }
                     break;
             }
+
+            Separate();
         }
 
         // 지금 대상을 계속 공격할 수 있는가. 전멸·휩쓸림이면 끝, 숨은 부대(복병)는 공격형이 노리지 않는다.
@@ -434,7 +440,7 @@ namespace SalsuPrototype
             var dir = flat / flat.magnitude;
             var step = dir * Mathf.Min(Speed * Time.deltaTime, dist);
             Face(point);
-            if (FindBlock(position, position + step, dir, out var cell))
+            if (FindBlock(position, position + step, dir, HalfExtents, out var cell))
             {
                 blockedCell = cell;
                 Speed = 0f;
@@ -455,15 +461,69 @@ namespace SalsuPrototype
 
         static bool InRiverAt(Vector3 p) => CombatRules.TerrainAt(p.x, p.z) == BattleTerrain.River;
 
+        // ---------- 부대끼리 밀어내기 ----------
+
+        // 밀려날 수 있는 부대. 적군은 늘, 아군은 나가서 싸우는 근접 부대만.
+        // 자리를 지키는 아군, 돌격하는 복병, 자리로 돌아가는 아군은 밀지도 밀리지도 않는다
+        // (밀면 배치가 흐트러지고, 궁병 줄이 벽이 되어 복병이 지나가지 못한다).
+        bool CanBePushed => IsAlive && (aggressive || (!IsRanged && (state == SquadState.Approach || state == SquadState.Attack)));
+
+        // 다른 부대와 떨어져 있을 반지름. 진형을 원으로 본다 (병사가 줄면 작아진다).
+        public float PersonalRadius { get { var h = HalfExtents; return (h.x + h.y) * 0.5f; } }
+
+        // 목표 자리 가까이 왔는데 다른 부대에 밀려 더 못 간다
+        bool CrowdedAt(Vector3 goal) => crowded && waypoints.Count == 0 && FlatDistance(position, goal) < CrowdedArrive;
+
+        static readonly List<Squad> neighbors = new List<Squad>();
+        bool crowded;   // 이번 프레임에 다른 부대에 밀렸다
+
+        // 같은 편 부대와 겹쳤으면 서로 반대쪽으로 비킨다. 싸우는 부대는 덜, 다가가는 부대는 더 비켜서
+        // 나중에 온 부대가 대상을 둘러싸게 된다. 구조물 칸이나 물이 지나는 강으로는 밀려나지 않는다.
+        void Separate()
+        {
+            crowded = false;
+            float pushSpeed = stats.moveSpeed * CombatRules.Current.separationSpeed;
+            if (pushSpeed <= 0f || !CanBePushed) return;
+            float radius = PersonalRadius;
+            SquadSpatialIndex.Query(position, radius + MaxPersonalRadius + CombatRules.Current.separationGap, neighbors);
+            var push = Vector3.zero;
+            foreach (var o in neighbors)
+            {
+                if (o == this || o.team != team || !o.CanBePushed) continue;
+                var away = new Vector3(position.x - o.position.x, 0f, position.z - o.position.z);
+                bool fighting = state == SquadState.Attack, otherFighting = o.state == SquadState.Attack;
+                float gap = fighting || otherFighting ? 0f : CombatRules.Current.separationGap;   // 걷는 부대끼리는 사이를 띄워 몇 부대인지 보이게
+                float dist = away.magnitude, overlap = radius + o.PersonalRadius + gap - dist;
+                if (overlap <= OverlapSlack) continue;
+                // 거의 같은 자리면 방향을 정할 수 없으므로 번호 순서로 좌우를 가른다.
+                if (dist < 0.01f) away = GetInstanceID() < o.GetInstanceID() ? Vector3.right : Vector3.left;
+                else away /= dist;
+                float share = fighting == otherFighting ? 0.5f : fighting ? FightingShare : 1f - FightingShare;
+                push += away * (overlap * share);
+            }
+            if (push.sqrMagnitude < 1e-8f) return;
+            crowded = true;
+            float length = push.magnitude;
+            var dir = push / length;
+            var next = position + dir * Mathf.Min(length, pushSpeed * Time.deltaTime);
+            // 옆으로 밀리면 진형의 옆면이 앞이 되므로 앞뒤·좌우 크기를 바꿔서 본다.
+            var half = HalfExtents;
+            if (Mathf.Abs(Vector3.Dot(dir, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward)) < 0.7f) half = new Vector2(half.y, half.x);
+            if (FindBlock(position, next, dir, half, out _)) return;
+            if (RiverClosed && !InRiverAt(position) && InRiverAt(next)) return;
+            Speed += pushSpeed;   // 병사 모델이 밀려난 자리를 따라잡게
+            position = new Vector3(next.x, LowPolyTerrain.Height(next.x, next.z), next.z);
+            SquadSpatialIndex.Move(this);
+        }
+
         // ---------- 구조물 ----------
 
         // from → to로 움직일 때 진형 앞줄이 막는 구조물 칸에 새로 들어가는가. 여러 칸이면 가운데에 가까운 칸.
         // 앞줄을 0.4m 간격으로 짚어 본다 (구조물 칸 0.5m보다 촘촘하게). 이미 걸쳐 있던 칸은 막지 않는다.
-        bool FindBlock(Vector3 from, Vector3 to, Vector3 dir, out Vector2Int cell)
+        bool FindBlock(Vector3 from, Vector3 to, Vector3 dir, Vector2 half, out Vector2Int cell)
         {
             cell = default;
             if (StructureMap.Count == 0) return false;
-            var half = HalfExtents;
             var right = new Vector3(dir.z, 0f, -dir.x);
             int n = SquadPathfinder.FrontSamples(half.x);
             float best = float.MaxValue;

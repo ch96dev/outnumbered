@@ -65,6 +65,10 @@ namespace SalsuPrototype
         public float overPalisadeReach = 0.8f;
         [Tooltip("적을 다시 찾는 간격 (초)")]
         public float seekInterval = 0.25f;
+        [Tooltip("같은 편 부대와 겹쳤을 때 서로 비키는 속도 = 이동 속도 × 이 값. 0이면 밀어내지 않는다")]
+        public float separationSpeed = 1f;
+        [Tooltip("싸우지 않고 걷는 같은 편 부대끼리 두는 간격 (m)")]
+        public float separationGap = 0.3f;
 
         [Header("병종 상성")]
         public List<ClassMatchup> matchups = new List<ClassMatchup>();
