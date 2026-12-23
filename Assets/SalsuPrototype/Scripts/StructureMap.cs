@@ -7,7 +7,7 @@ namespace SalsuPrototype
     // 부대 이동(Squad.MoveTo)이 이 지도로 막기·감속·기병 피해를 묻는다. 수치는 StructureStats.
     // 효과는 양쪽 부대 모두에 준다 (2026-12-08 사용자 결정, GDD 구조물 절):
     // - 목책: 이동을 막는다. 적(목책 주인이 아닌 편)은 멈춰서 칸을 부수고 지나간다. 주인 편은 부수지 않고 그 앞에 선다.
-    //   (돌아가는 길찾기는 ROADMAP "경유점" 항목에서)
+    //   돌아가는 편이 더 빠르면 돌아간다 (SquadPathfinder, 2026-12-23 사용자 결정). 주인 편도 열린 길이 있으면 돌아간다.
     // - 말뚝: 지나는 동안 느려진다. 움직이는 기병이 말뚝 칸에 들어오면 피해를 받는다.
     // - 참호: 지나는 동안 느려진다. 기병은 건널 수 없다 (부술 수도 없다).
     // 둑은 기믹 장치라 여기 넣지 않는다 (Dam).
@@ -27,6 +27,12 @@ namespace SalsuPrototype
 
         public static int Count => cells.Count;
 
+        // 칸이 생기거나 부서질 때마다 바뀐다. 길찾기가 막힌 칸 지도를 다시 만들지 정한다.
+        public static int Version { get; private set; }
+        public static float CellSize => layout != null ? layout.cellSize : 0.5f;
+        public static Vector2Int GridSize => new Vector2Int(
+            Mathf.RoundToInt(LowPolyTerrain.SizeX / CellSize), Mathf.RoundToInt(LowPolyTerrain.SizeZ / CellSize));
+
         // 전투 시작 때 한 번 만든다. 땅 칸의 구조물만 넣는다 (재료 더미·판 구덩이·강의 재료는 효과 없음).
         public static void Build(PlacementLayout placementLayout, IEnumerable<Placement> placements, Team owner)
         {
@@ -44,6 +50,7 @@ namespace SalsuPrototype
         public static void Clear()
         {
             cells.Clear();
+            Version++;
             layout = null;
         }
 
@@ -102,6 +109,7 @@ namespace SalsuPrototype
             foreach (var m in c.models) if (m != null) Object.Destroy(m);
             c.models.Clear();
             cells.Remove(key);
+            Version++;
             return true;
         }
 

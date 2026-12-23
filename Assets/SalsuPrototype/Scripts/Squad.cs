@@ -9,7 +9,8 @@ namespace SalsuPrototype
     // - 명령(스테이지 연출): Advancing(목표로 걷기) → Wading(강 한가운데서 대기), Charging(복병 돌격), Swept(홍수에 휩쓸림)
     // - 전투 상태 머신: Idle(자리에서 탐색) → Approach(접근) → Attack(공격) → Return(자리로 돌아감)
     //                   체력이 바닥나면 Dead(전멸). 사기·도주는 없다 (2026-12-08 사용자 결정으로 뺌).
-    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Approach, Attack, Return, Dead }
+    //                   March: 공격할 아군이 보이지 않는 적이 방어선으로 진격 (2026-12-23 사용자 결정)
+    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Approach, Attack, Return, March, Dead }
 
     // 부대 하나. 시뮬레이션(위치·방향·이동·체력·전투)은 부대 단위로 한다 (CLAUDE.md 설계 원칙 [제안]).
     // 병사 모델(ToonUnit)은 표현 계층이라 진형 슬롯(부대 위치 + 방향으로 돌린 진형 오프셋)을 따라갈 뿐이다.
@@ -57,6 +58,11 @@ namespace SalsuPrototype
         // 디렉터가 매 프레임 정한다. 이미 강 안에 있는 부대는 그대로 움직인다.
         public static bool RiverClosed;
 
+        // 방어선 진격 (2026-12-23 사용자 결정): 공격형은 공격할 아군이 보이지 않으면(숨은 복병만 남음) 이 z까지 곧장 걸어간다.
+        // 가는 길에 아군이 드러나면 공격한다. null이면 그 자리에 선다. 디렉터가 스테이지의 방어선으로 정한다.
+        public float? marchZ;
+        const float MarchPast = 0.5f;   // 선에 걸치지 않게 이만큼 더 간다 (m)
+
         // 숨은 부대 (숲 복병). 적이 노리지 않는다. 나서는 순간(돌격·접근) 드러난다.
         public bool hidden;
 
@@ -71,6 +77,13 @@ namespace SalsuPrototype
         public Squad target { get; private set; }
         float seekTimer, attackTimer;
 
+        // 지나갈 경유점 (GDD [제안]). 지금은 구조물에 막혔을 때 SquadPathfinder가 정하고, 나중에는 유저 경로가 될 수 있다.
+        const float PlanInterval = 0.5f;
+        readonly List<Vector3> waypoints = new List<Vector3>();
+        public IReadOnlyList<Vector3> Waypoints => waypoints;
+        Vector3 plannedGoal = Vector3.positiveInfinity;
+        float planTimer;
+
         // 구조물 (StructureMap). MoveTo가 이번 프레임 이동을 막은 칸을 적어 둔다.
         Vector2Int? blockedCell;
         Vector2Int lastCell = new Vector2Int(int.MinValue, int.MinValue);   // 말뚝 피해는 칸에 들어올 때 한 번
@@ -80,7 +93,7 @@ namespace SalsuPrototype
         public bool IsArcher => stats.unitClass == UnitClass.Archer;
         public bool IsRanged => stats.range > 2f;
         public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging || state == SquadState.Approach
-                                || state == SquadState.Return;
+                                || state == SquadState.Return || state == SquadState.March;
         // 싸울 수 있는(공격 대상이 되는) 부대
         public bool IsAlive => state != SquadState.Swept && state != SquadState.Dead;
         public float Speed { get; private set; }   // 지금 프레임의 이동 속도 (병사 모델이 따라잡는 데 쓴다)
@@ -88,7 +101,7 @@ namespace SalsuPrototype
         // 진형 끝까지의 거리 (부대 가운데에서 앞쪽 끝). 근접 접촉 거리에 쓴다.
         // 남은 병사 수로 잰다 (전에는 6명 기준이라 병사가 열 수보다 적게 남으면 오히려 길어졌다).
         public float BodyRadius => HalfExtents.y;
-        Vector2 HalfExtents => SquadFormation.HalfExtents(members.Count, columns);
+        public Vector2 HalfExtents => SquadFormation.HalfExtents(members.Count, columns);
 
         public System.Action<ToonUnit> OnMemberSweptAway;
         // 원거리 부대가 공격 주기마다 부른다 (쏜 부대, 대상). 피해는 받은 쪽이 화살이 닿을 때 TakeHit으로 준다.
@@ -267,7 +280,7 @@ namespace SalsuPrototype
                 case SquadState.Advancing:
                 case SquadState.Charging:
                     // 부술 수 없는 구조물(자기 편 목책, 기병 앞의 참호)에 막히면 그 앞을 도착 지점으로 삼는다.
-                    if (MoveTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed) || HandleBlocked())
+                    if (FollowTo(moveTarget, state == SquadState.Charging ? stats.ChargeSpeed : stats.moveSpeed) || HandleBlocked())
                     {
                         post = position;
                         postYaw = yaw;
@@ -279,6 +292,27 @@ namespace SalsuPrototype
                 case SquadState.Idle:
                 case SquadState.Wading:
                     if (state == homeState) yaw = Mathf.MoveTowardsAngle(yaw, postYaw, TurnSpeed * Time.deltaTime);
+                    if ((seekTimer -= Time.deltaTime) > 0f) break;
+                    seekTimer = rules.seekInterval;
+                    target = FindTarget();
+                    if (target != null) state = InReach(target) ? SquadState.Attack : SquadState.Approach;
+                    else if (aggressive && Departed && marchZ.HasValue && position.z < marchZ.Value)
+                    {
+                        moveTarget = new Vector3(position.x, 0f, marchZ.Value + MarchPast);
+                        state = SquadState.March;
+                    }
+                    break;
+
+                case SquadState.March:
+                    if (!Departed) { state = SquadState.Idle; break; }   // 홍수 동안 기다리라는 명령을 받았다
+                    if (FollowTo(moveTarget, stats.moveSpeed))
+                    {
+                        post = position;
+                        postYaw = yaw;
+                        state = homeState = SquadState.Idle;
+                        break;
+                    }
+                    HandleBlocked();
                     if ((seekTimer -= Time.deltaTime) > 0f) break;
                     seekTimer = rules.seekInterval;
                     target = FindTarget();
@@ -298,7 +332,7 @@ namespace SalsuPrototype
                         break;
                     }
                     if (InReach(target)) { state = SquadState.Attack; break; }
-                    MoveTo(target.position, stats.moveSpeed, stopShort: ReachTo(target) * 0.9f);
+                    FollowTo(target.position, stats.moveSpeed, ReachTo(target) * 0.9f, aggressive ? 0f : rules.leashRadius);
                     HandleBlocked();   // 남의 목책이면 부수고, 부술 수 없으면 그 앞에서 기다린다
                     break;
 
@@ -321,7 +355,7 @@ namespace SalsuPrototype
                     break;
 
                 case SquadState.Return:
-                    if (MoveTo(post, stats.moveSpeed)) state = homeState;
+                    if (FollowTo(post, stats.moveSpeed)) state = homeState;
                     else if (HandleBlocked())
                     {
                         // 자리로 가는 길이 막혔다 → 선 자리를 새 자리로 삼는다
@@ -358,6 +392,33 @@ namespace SalsuPrototype
                 return;
             }
             state = FlatDistance(position, post) > ArriveDistance ? SquadState.Return : homeState;
+        }
+
+        // 경유점을 차례로 지나 goal로 간다. stopShort만큼 앞에서 멈춘다. 도착하면 true.
+        // leash가 0보다 크면 자리(post)에서 그 거리 안으로만 돌아간다 (아군 자리 지킴).
+        bool FollowTo(Vector3 goal, float baseSpeed, float stopShort = 0f, float leash = 0f)
+        {
+            PlanRoute(goal, baseSpeed, stopShort, leash);
+            while (waypoints.Count > 0)
+            {
+                if (!MoveTo(waypoints[0], baseSpeed)) return false;
+                waypoints.RemoveAt(0);
+            }
+            return MoveTo(goal, baseSpeed, stopShort);
+        }
+
+        // 곧장 가는 길이 구조물에 막혔으면 돌아가는 길을 경유점으로 삼는다. 부수는 편이 더 빠르거나 돌아갈 길이 없으면
+        // 경유점 없이 곧장 간다 (남의 목책은 부수고, 부술 수 없으면 그 앞에 선다).
+        // 목책이 부서지거나 대상이 움직일 수 있으므로 PlanInterval마다 다시 정한다.
+        void PlanRoute(Vector3 goal, float baseSpeed, float stopShort, float leash)
+        {
+            if (StructureMap.Count == 0) { waypoints.Clear(); return; }
+            if ((planTimer -= Time.deltaTime) > 0f && FlatDistance(goal, plannedGoal) < 0.5f) return;
+            planTimer = PlanInterval;
+            plannedGoal = goal;
+            waypoints.Clear();
+            float direct = SquadPathfinder.DirectTime(this, position, goal, baseSpeed, stopShort, out bool isBlocked);
+            if (isBlocked) SquadPathfinder.FindDetour(this, goal, baseSpeed, stopShort, direct, post, leash, waypoints);
         }
 
         // point로 이동한다 (지형 보정 적용). stopShort만큼 앞에서 멈춘다. 도착하면 true.
@@ -403,7 +464,7 @@ namespace SalsuPrototype
             if (StructureMap.Count == 0) return false;
             var half = HalfExtents;
             var right = new Vector3(dir.z, 0f, -dir.x);
-            int n = Mathf.Max(2, Mathf.CeilToInt(half.x * 2f / 0.4f) + 1);
+            int n = SquadPathfinder.FrontSamples(half.x);
             float best = float.MaxValue;
             bool found = false;
             for (int i = 0; i < n; i++)
@@ -444,7 +505,7 @@ namespace SalsuPrototype
             var cell = StructureMap.CellOf(position);
             if (cell == lastCell) return;
             lastCell = cell;
-            if (state != SquadState.Approach && state != SquadState.Charging && state != SquadState.Advancing) return;
+            if (state != SquadState.Approach && state != SquadState.Charging && state != SquadState.Advancing && state != SquadState.March) return;
             float damage = StructureMap.ChargeDamage(cell, stats.unitClass);
             if (damage > 0f) TakeStructureDamage(damage);
         }

@@ -11,11 +11,11 @@ namespace SalsuPrototype
     [RequireComponent(typeof(Camera))]
     public class RtsCamera : MonoBehaviour
     {
-        // 초기 시점: 적 진영, 둑, 아군 강가, 숲 복병(x≈8, z≈6)이 모두 아래 HUD 위로 보이도록 맞춘 값 (1600×900 기준 확인)
-        public Vector3 pivot = new Vector3(0.5f, -0.3f, 2.6f);
+        // 초기 시점: 적 진영, 둑, 숲 복병(x≈8, z≈6), 방어선(z 9)이 모두 위아래 HUD 사이에 보이도록 맞춘 값 (1600×900 기준. 화면이 더 크면 여유가 는다)
+        public Vector3 pivot = new Vector3(0.5f, -0.3f, 4f);
         public float yaw = 5f;
         public float pitch = 60f;
-        public float distance = 18.5f;
+        public float distance = 24.75f;
 
         public float minDistance = 6f, maxDistance = 34f;
         public float minPitch = 25f, maxPitch = 80f;
