@@ -64,6 +64,6 @@
 
 ## 알려진 한계
 
-- IMGUI 한글은 빌드에서 깨질 수 있다 → ROADMAP M3에서 UI Toolkit + 한글 폰트로 교체.
-- 머티리얼을 `Shader.Find`로 만들기 때문에 빌드 시 Always Included Shaders 설정이 필요하다.
+- IMGUI 한글은 Windows 글꼴을 빌려 쓴다. 한국어 Windows 빌드에서는 정상이지만 다른 환경은 확인하지 못했다 → ROADMAP M3에서 UI Toolkit + 한글 폰트로 교체.
+- 머티리얼을 `Shader.Find`로 만들기 때문에, 새 셰이더를 쓰면 Always Included Shaders에도 넣어야 한다 (Simple Lit, Unlit은 넣어 둠). 빠지면 빌드에서만 깨진다.
 - 기본 도형 병사는 프리미티브 구(Sphere)를 써서 로우폴리가 아니다. 에셋 교체 전까지는 그대로 둔다.
