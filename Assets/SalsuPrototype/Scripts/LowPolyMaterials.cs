@@ -8,6 +8,7 @@ namespace SalsuPrototype
     public static class LowPolyMaterials
     {
         static readonly Dictionary<int, Material> cache = new Dictionary<int, Material>();
+        static readonly Dictionary<uint, Material> unlitCache = new Dictionary<uint, Material>();
         static Shader litShader;
 
         static Shader LitShader
@@ -46,6 +47,18 @@ namespace SalsuPrototype
         }
 
         public static Material Get(uint hex) => Get(Hex(hex));
+
+        // 빛의 영향을 받지 않는 단색 (체력바 같은 월드 UI). 이것도 같은 색은 다시 쓴다.
+        public static Material GetUnlit(uint hex)
+        {
+            if (unlitCache.TryGetValue(hex, out var mat) && mat != null) return mat;
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+            mat = new Material(shader) { name = "LowPolyUnlit_" + hex.ToString("X6") };
+            SetColor(mat, Hex(hex));
+            unlitCache[hex] = mat;
+            return mat;
+        }
 
         public static Material GetTransparent(uint hex, float alpha)
         {

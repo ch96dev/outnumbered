@@ -134,6 +134,7 @@ namespace SalsuPrototype
                 unit.Init(s, i);
                 s.members.Add(unit);
             }
+            SquadHealthBar.Attach(s);
             return s;
         }
 
