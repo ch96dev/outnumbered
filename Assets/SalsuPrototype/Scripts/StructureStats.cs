@@ -69,7 +69,7 @@ namespace SalsuPrototype
                     s.displayName = "목책";
                     s.minCells = 4;
                     s.blocksMovement = true;
-                    s.healthPerCell = 150f;
+                    s.healthPerCell = 30f;   // 2026-12-08 150 → 30 (밸런스 시험, ROADMAP 구조물 효과)
                     break;
                 case StructureType.Stakes:
                     s.displayName = "말뚝";

@@ -8,10 +8,10 @@ namespace SalsuPrototype
     // 부대 상태.
     // - 명령(스테이지 연출): Advancing(목표로 걷기) → Wading(강 한가운데서 대기), Charging(복병 돌격), Swept(홍수에 휩쓸림)
     // - 전투 상태 머신: Idle(자리에서 탐색) → Approach(접근) → Attack(공격) → Return(자리로 돌아감)
-    //                   사기가 바닥나면 Flee(도주), 체력이 바닥나면 Dead(사망)
-    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Approach, Attack, Return, Flee, Dead }
+    //                   체력이 바닥나면 Dead(전멸). 사기·도주는 없다 (2026-12-08 사용자 결정으로 뺌).
+    public enum SquadState { Idle, Advancing, Wading, Swept, Charging, Approach, Attack, Return, Dead }
 
-    // 부대 하나. 시뮬레이션(위치·방향·이동·체력·사기·전투)은 부대 단위로 한다 (CLAUDE.md 설계 원칙 [제안]).
+    // 부대 하나. 시뮬레이션(위치·방향·이동·체력·전투)은 부대 단위로 한다 (CLAUDE.md 설계 원칙 [제안]).
     // 병사 모델(ToonUnit)은 표현 계층이라 진형 슬롯(부대 위치 + 방향으로 돌린 진형 오프셋)을 따라갈 뿐이다.
     //
     // 전투 규칙 (GDD 전투 계산 절):
@@ -19,8 +19,7 @@ namespace SalsuPrototype
     // - 적군은 공격형(aggressive) [확정]: 맵 전체에서 가장 가까운 아군(숨은 복병 제외)을 찾아 공격하러 온다.
     // - 공격: 공격 주기마다 공격력 × CombatRules.DamageMultiplier(상성·방향·지형)만큼 피해.
     //   궁병은 OnRangedAttack으로 화살을 쏘고, 화살이 떨어질 때 피해를 준다 (ArcherVolley).
-    // - 사기 [확정]: 받은 피해만큼 깎이고, 측면·후방을 맞으면 더 깎이고, 가까운 아군이 무너지거나 전멸하면 한 번 크게 깎인다.
-    // - 도주 [확정]: 사기가 0이 되면 자기 쪽 맵 끝으로 달아나 사라진다. 도주 중에는 공격 대상이 아니다.
+    // - 사기·도주는 없다 [확정] (2026-12-08 사용자 결정): 부대는 체력이 0이 될 때까지 싸운다.
     public class Squad : MonoBehaviour
     {
         const float TurnSpeed = 240f;      // 도/초. 이동·공격 방향으로 몸을 돌리는 빠르기
@@ -36,23 +35,27 @@ namespace SalsuPrototype
         public int columns = SquadFormation.DefaultColumns;
 
         public float health;
-        public float morale;
 
         // 자리 지킴의 기준. 배치한 자리, 명령으로 도착한 곳이 자리가 된다.
         public Vector3 post;
         public float postYaw;
         SquadState homeState = SquadState.Idle;   // 자리에 있을 때의 상태 (도하 중인 적은 Wading)
 
-        // 참이면 먼저 적을 찾지 않는다 (숨은 복병, 강 한가운데서 기다리는 적). 공격받으면 풀린다.
-        public bool holdUntilAttacked;
-
-        // 참이면 기다리다(holdUntilAttacked) 공격받아 깨어날 때 공격형이 된다 (적 예비대: 화살을 맞으면 강을 건너온다,
-        // 2026-12-06 사용자 결정). 거짓이면 깨어나도 자리 지킴을 따른다 (아군 복병).
-        public bool aggressiveWhenWoken;
-
         // 행동 방식 (2026-11-29 사용자 결정): 아군은 지역 방어(자리 지킴), 적군은 공격형 — 가장 가까운 아군을 찾아 공격하러 온다.
+        // 공격형은 지금 대상이 전멸하거나 공격할 수 없게 되면(휩쓸림·숨음) 그때 가장 가까운 적(숨은 복병 제외)을 다음 대상으로 고른다.
+        // 대상을 정한 뒤에는 더 가까운 적이 생겨도 바꾸지 않는다 (2026-12-08 사용자 결정).
+        // 조건을 기다리는 적 부대는 없다 (2026-12-08 사용자 결정. 전에는 예비대가 공격받을 때까지 기다렸다).
         public bool aggressive;
         const float AggressiveSearchRadius = 60f;   // 맵 전체 (40 × 26)
+
+        // 물결 (2026-12-08 사용자 결정): 공격형은 이 시각(Time.time)이 되어야 출발한다. 화살을 맞아도 앞당겨지지 않는다.
+        // 출발 전에는 진형이 닿은 적에게만 맞선다. 기본값 0 = 처음부터 출발.
+        public float departAt;
+        public bool Departed => Time.time >= departAt;
+
+        // 홍수가 강을 휩쓰는 동안은 양쪽 모두 강에 새로 들어가지 않고 강가에서 기다린다 (2026-12-08 사용자 결정).
+        // 디렉터가 매 프레임 정한다. 이미 강 안에 있는 부대는 그대로 움직인다.
+        public static bool RiverClosed;
 
         // 숨은 부대 (숲 복병). 적이 노리지 않는다. 나서는 순간(돌격·접근) 드러난다.
         public bool hidden;
@@ -77,21 +80,20 @@ namespace SalsuPrototype
         public bool IsArcher => stats.unitClass == UnitClass.Archer;
         public bool IsRanged => stats.range > 2f;
         public bool IsMoving => state == SquadState.Advancing || state == SquadState.Charging || state == SquadState.Approach
-                                || state == SquadState.Return || state == SquadState.Flee;
+                                || state == SquadState.Return;
         // 싸울 수 있는(공격 대상이 되는) 부대
-        public bool IsAlive => state != SquadState.Swept && state != SquadState.Flee && state != SquadState.Dead;
+        public bool IsAlive => state != SquadState.Swept && state != SquadState.Dead;
         public float Speed { get; private set; }   // 지금 프레임의 이동 속도 (병사 모델이 따라잡는 데 쓴다)
 
         // 진형 끝까지의 거리 (부대 가운데에서 앞쪽 끝). 근접 접촉 거리에 쓴다.
-        public float BodyRadius => SquadFormation.HalfExtents(Mathf.Min(columns, Mathf.Max(1, members.Count))).y;
+        // 남은 병사 수로 잰다 (전에는 6명 기준이라 병사가 열 수보다 적게 남으면 오히려 길어졌다).
+        public float BodyRadius => HalfExtents.y;
+        Vector2 HalfExtents => SquadFormation.HalfExtents(members.Count, columns);
 
         public System.Action<ToonUnit> OnMemberSweptAway;
-        public System.Action<Squad> OnBroken;   // 도주하거나 전멸한 순간
         // 원거리 부대가 공격 주기마다 부른다 (쏜 부대, 대상). 피해는 받은 쪽이 화살이 닿을 때 TakeHit으로 준다.
         // 비어 있으면 바로 피해를 준다.
         public System.Action<Squad, Squad> OnRangedAttack;
-
-        static readonly List<Squad> nearby = new List<Squad>();
 
         public static Squad Create(Transform parent, Team team, UnitStats stats, Vector3 center, float yaw, int columns, IList<GameObject> models)
         {
@@ -106,7 +108,6 @@ namespace SalsuPrototype
             s.postYaw = yaw;
             s.columns = columns;
             s.health = stats.maxHealth;
-            s.morale = stats.maxMorale;
             s.initialCount = models.Count;
             s.offsets = SquadFormation.Offsets(models.Count, columns);
             s.seekTimer = Random.value * CombatRules.Current.seekInterval;   // 부대마다 탐색 시점을 흩는다
@@ -141,7 +142,6 @@ namespace SalsuPrototype
         public void Charge(Vector3 target)
         {
             if (state != SquadState.Idle) return;
-            holdUntilAttacked = false;
             moveTarget = target;
             arriveState = SquadState.Idle;
             state = SquadState.Charging;
@@ -160,7 +160,7 @@ namespace SalsuPrototype
 
         // ---------- 전투 ----------
 
-        // attacker에게 한 번 맞는다. 피해와 사기 손실을 계산해 적용한다.
+        // attacker에게 한 번 맞는다. 피해(상성·방향·지형 보정)를 계산해 적용한다.
         public void TakeHit(Squad attacker)
         {
             if (!IsAlive) return;
@@ -170,16 +170,11 @@ namespace SalsuPrototype
                 CombatRules.TerrainAt(attacker.position.x, attacker.position.z), CombatRules.TerrainAt(position.x, position.z));
 
             health -= damage;
-            float moraleFactor = 1f + (angle == AttackAngle.Side ? rules.sideMoraleBonus : angle == AttackAngle.Rear ? rules.rearMoraleBonus : 0f);
-            morale -= damage * rules.moraleLossPerDamage * moraleFactor;
             UpdateCasualties();
-
             if (health <= 0f) { Die(); return; }
-            if (morale <= 0f) { Break(); return; }
 
-            // 공격받으면 기다림이 풀리고, 싸우고 있지 않으면 공격자에게 맞선다.
-            if (holdUntilAttacked && aggressiveWhenWoken) aggressive = true;
-            holdUntilAttacked = false;
+            // 싸우고 있지 않으면 공격자에게 맞선다. 공격형은 맞서지 않고 대상이 끝날 때마다 가장 가까운 적을 고른다.
+            if (aggressive) return;
             if ((state == SquadState.Idle || state == SquadState.Wading || state == SquadState.Return) && (!IsRanged || InReach(attacker)))
             {
                 target = attacker;
@@ -192,17 +187,8 @@ namespace SalsuPrototype
         {
             if (!IsAlive) return;
             health -= damage;
-            morale -= damage * CombatRules.Current.moraleLossPerDamage;
             UpdateCasualties();
-            if (health <= 0f) { Die(); return; }
-            if (morale <= 0f) Break();
-        }
-
-        public void LoseMorale(float amount)
-        {
-            if (!IsAlive) return;
-            morale -= amount;
-            if (morale <= 0f) Break();
+            if (health <= 0f) Die();
         }
 
         // 남은 체력 비율만큼만 병사 모델을 남긴다. 줄어든 만큼 뒷줄부터 쓰러지고, 남은 병사로 진형을 다시 짠다.
@@ -230,35 +216,19 @@ namespace SalsuPrototype
             SquadSpatialIndex.Remove(this);
             foreach (var m in members) if (m != null) m.Fall();
             members.Clear();
-            NotifyBroken();
             Destroy(gameObject, CorpseTime);
         }
 
-        // 사기가 무너져 도주한다. 자기 쪽 맵 끝(고구려 +z, 수나라 -z)으로 달아난다.
-        void Break()
-        {
-            state = SquadState.Flee;
-            target = null;
-            float edgeZ = (LowPolyTerrain.SizeZ * 0.5f + 1f) * (team == Team.Goguryeo ? 1f : -1f);
-            moveTarget = new Vector3(position.x, 0f, edgeZ);
-            NotifyBroken();
-        }
-
-        // 가까운 아군 부대의 사기를 깎는다 (무너짐이 번질 수 있다).
-        void NotifyBroken()
-        {
-            OnBroken?.Invoke(this);
-            var rules = CombatRules.Current;
-            SquadSpatialIndex.Query(position, rules.allyBreakRadius, nearby);
-            var allies = new List<Squad>(nearby);
-            foreach (var s in allies)
-                if (s != this && s.team == team) s.LoseMorale(rules.allyBreakMoraleLoss);
-        }
-
         // 공격이 닿는 거리 (부대 가운데 사이). 궁병은 사거리, 근접은 진형 끝이 맞닿을 때.
-        float ReachTo(Squad other) => IsRanged
-            ? stats.range
-            : BodyRadius + other.BodyRadius + stats.range * CombatRules.Current.meleeReachScale;
+        // 긴 창(창병)은 자기 편 목책 너머의 적도 찌른다 (2026-12-08 사용자 결정). 목책을 부수는 적은 너머로 반격하지 못한다.
+        float ReachTo(Squad other)
+        {
+            if (IsRanged) return stats.range;
+            float reach = BodyRadius + other.BodyRadius + stats.range * CombatRules.Current.meleeReachScale;
+            if (stats.reachesOverPalisade && StructureMap.PalisadeBetween(position, other.position, team))
+                reach += CombatRules.Current.overPalisadeReach;
+            return reach;
+        }
 
         bool InReach(Squad other) => FlatDistance(position, other.position) <= ReachTo(other);
 
@@ -274,7 +244,7 @@ namespace SalsuPrototype
         Squad FindTarget()
         {
             if (IsRanged) return SquadSpatialIndex.NearestEnemy(this, stats.range);
-            if (aggressive) return SquadSpatialIndex.NearestEnemy(this, AggressiveSearchRadius);
+            if (aggressive) return SquadSpatialIndex.NearestEnemy(this, Departed ? AggressiveSearchRadius : ReachGuess());
             float leash = CombatRules.Current.leashRadius;
             var found = SquadSpatialIndex.NearestEnemy(this, leash + ReachGuess());
             if (found == null) return null;
@@ -309,7 +279,6 @@ namespace SalsuPrototype
                 case SquadState.Idle:
                 case SquadState.Wading:
                     if (state == homeState) yaw = Mathf.MoveTowardsAngle(yaw, postYaw, TurnSpeed * Time.deltaTime);
-                    if (holdUntilAttacked) break;
                     if ((seekTimer -= Time.deltaTime) > 0f) break;
                     seekTimer = rules.seekInterval;
                     target = FindTarget();
@@ -321,6 +290,11 @@ namespace SalsuPrototype
                     if (!aggressive && FlatDistance(position, post) > rules.leashRadius && FlatDistance(target.position, post) > rules.leashRadius + ReachTo(target))
                     {
                         LoseTarget();   // 자리에서 너무 멀어졌다 → 돌아간다
+                        break;
+                    }
+                    if (aggressive && !Departed)
+                    {
+                        LoseTarget();   // 출발 전 물결은 닿은 적만 상대하고 쫓아가지 않는다
                         break;
                     }
                     if (InReach(target)) { state = SquadState.Attack; break; }
@@ -363,20 +337,12 @@ namespace SalsuPrototype
                         if (target != null) state = InReach(target) ? SquadState.Attack : SquadState.Approach;
                     }
                     break;
-
-                case SquadState.Flee:
-                    MoveTo(moveTarget, stats.moveSpeed * rules.fleeSpeedFactor);
-                    HandleBlocked();
-                    if (Mathf.Abs(position.z) > LowPolyTerrain.SizeZ * 0.5f + 0.5f)
-                    {
-                        foreach (var m in members) if (m != null) Destroy(m.gameObject);
-                        Destroy(gameObject);
-                    }
-                    break;
             }
         }
 
-        bool ValidTarget() => target != null && target.IsAlive;
+        // 지금 대상을 계속 공격할 수 있는가. 전멸·휩쓸림이면 끝, 숨은 부대(복병)는 공격형이 노리지 않는다.
+        // 끝나면 LoseTarget → 공격형은 그 자리에서 다음으로 가장 가까운 적을 고른다.
+        bool ValidTarget() => target != null && target.IsAlive && !(aggressive && target.hidden);
 
         void LoseTarget()
         {
@@ -412,6 +378,11 @@ namespace SalsuPrototype
                 Speed = 0f;
                 return false;
             }
+            if (RiverClosed && !InRiverAt(position) && InRiverAt(position + step))
+            {
+                Speed = 0f;   // 홍수가 지나는 강에는 들어가지 않는다. 물이 빠지면 그대로 이어 간다
+                return false;
+            }
             position.x += step.x;
             position.z += step.z;
             position.y = LowPolyTerrain.Height(position.x, position.z);
@@ -419,6 +390,8 @@ namespace SalsuPrototype
             EnterCell();
             return false;
         }
+
+        static bool InRiverAt(Vector3 p) => CombatRules.TerrainAt(p.x, p.z) == BattleTerrain.River;
 
         // ---------- 구조물 ----------
 
@@ -428,7 +401,7 @@ namespace SalsuPrototype
         {
             cell = default;
             if (StructureMap.Count == 0) return false;
-            var half = SquadFormation.HalfExtents(Mathf.Min(columns, Mathf.Max(1, members.Count)));
+            var half = HalfExtents;
             var right = new Vector3(dir.z, 0f, -dir.x);
             int n = Mathf.Max(2, Mathf.CeilToInt(half.x * 2f / 0.4f) + 1);
             float best = float.MaxValue;
@@ -439,7 +412,6 @@ namespace SalsuPrototype
                 var offset = dir * half.y + right * t;
                 var next = StructureMap.CellOf(to + offset);
                 if (!StructureMap.Blocks(next, stats.unitClass) || StructureMap.CellOf(from + offset) == next) continue;
-                if (state == SquadState.Flee && StructureMap.IsOwnedBy(next, team)) continue;   // 달아날 때는 자기 편 구조물 사이로 빠져나간다
                 if (Mathf.Abs(t) >= best) continue;
                 best = Mathf.Abs(t);
                 cell = next;
@@ -491,6 +463,10 @@ namespace SalsuPrototype
 
         // Enter Play Mode에서 도메인을 다시 불러오지 않게 설정해도 지난 Play의 부대가 남지 않게 한다.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetIndex() => SquadSpatialIndex.Clear();
+        static void ResetIndex()
+        {
+            SquadSpatialIndex.Clear();
+            RiverClosed = false;
+        }
     }
 }

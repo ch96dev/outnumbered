@@ -41,9 +41,14 @@ namespace SalsuPrototype
         }
 
         // 부대가 차지하는 직사각형의 반 크기(로컬 x = 폭, 로컬 z = 깊이). 병사 몸 크기만큼 여유를 둔다.
-        public static Vector2 HalfExtents(int columns)
+        public static Vector2 HalfExtents(int columns) => HalfExtents(Size, columns);
+
+        // 병사 count명을 columns열로 세운 진형의 반 크기 (Offsets(count, columns)와 같은 배치). 병사가 줄어든 부대에 쓴다.
+        public static Vector2 HalfExtents(int count, int columns)
         {
-            int rows = Size / columns;
+            count = Mathf.Max(1, count);
+            columns = Mathf.Clamp(columns, 1, count);
+            int rows = (count + columns - 1) / columns;
             return new Vector2((columns - 1) * SpacingX * 0.5f + 0.2f, (rows - 1) * SpacingZ * 0.5f + 0.15f);
         }
 

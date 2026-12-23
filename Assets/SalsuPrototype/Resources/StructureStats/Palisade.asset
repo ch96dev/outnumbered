@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "\uBAA9\uCC45"
   minCells: 4
   blocksMovement: 1
-  healthPerCell: 150
+  healthPerCell: 30
   infantryMove: 1
   cavalryMove: 1
   cavalryCannotCross: 0

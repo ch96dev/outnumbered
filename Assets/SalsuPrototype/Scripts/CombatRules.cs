@@ -61,22 +61,10 @@ namespace SalsuPrototype
         public float leashRadius = 4f;
         [Tooltip("근접 병종이 맞닿았다고 볼 진형 끝 사이 거리 = 사거리 × 이 값 (m)")]
         public float meleeReachScale = 0.25f;
+        [Tooltip("목책 너머를 찌를 수 있는 병종(UnitStats.reachesOverPalisade)이 자기 편 목책을 사이에 둔 적에게 더 닿는 거리 (m). 목책 칸 두께 0.5m + 여유")]
+        public float overPalisadeReach = 0.8f;
         [Tooltip("적을 다시 찾는 간격 (초)")]
         public float seekInterval = 0.25f;
-
-        [Header("사기")]
-        [Tooltip("받은 피해 1당 깎이는 사기")]
-        public float moraleLossPerDamage = 1f;
-        [Tooltip("측면을 맞으면 사기 손실에 (1 + 이 값)을 곱한다")]
-        public float sideMoraleBonus = 0.5f;
-        [Tooltip("후방을 맞으면 사기 손실에 (1 + 이 값)을 곱한다")]
-        public float rearMoraleBonus = 1f;
-        [Tooltip("가까운 아군 부대가 무너지거나 전멸하면 한 번 깎이는 사기")]
-        public float allyBreakMoraleLoss = 20f;
-        [Tooltip("위 손실을 받는 거리 (m)")]
-        public float allyBreakRadius = 5f;
-        [Tooltip("도주 속도 = 이동 속도 × 이 값")]
-        public float fleeSpeedFactor = 1.5f;
 
         [Header("병종 상성")]
         public List<ClassMatchup> matchups = new List<ClassMatchup>();

@@ -86,7 +86,7 @@ namespace SalsuPrototype
 
             bool moving = squad.IsMoving || dist > 0.05f;
             float ground = Mathf.Max(LowPolyTerrain.Height(p.x, p.z), squad.floorY);
-            bool fast = squad.state == SquadState.Charging || squad.state == SquadState.Flee;
+            bool fast = squad.state == SquadState.Charging;
             float bob = squad.state == SquadState.Attack || squad.IsBashing
                 ? Mathf.Abs(Mathf.Sin(t * 7f + seed * 9f)) * 0.06f   // 싸우는 동안 들썩인다 (공격 연출 자리)
                 : moving

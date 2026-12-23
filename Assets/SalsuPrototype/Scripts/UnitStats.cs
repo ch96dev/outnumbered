@@ -31,15 +31,17 @@ namespace SalsuPrototype
         [Tooltip("공격 사이의 시간(초)")]
         public float attackInterval = 1.2f;
 
-        [Header("이동·사기")]
+        [Header("이동")]
         [Tooltip("걷기 속도(m/초)")]
         public float moveSpeed = 0.7f;
-        [Tooltip("사기. 바닥나면 부대가 무너져 도주한다")]
-        public float maxMorale = 100f;
 
         [Header("지형 규칙")]
         [Tooltip("숲에 두면 숨어 있다가 복병으로 돌격하는 보병인지 (GDD [확정] 숲 복병은 지형 규칙. 창병·검병)")]
         public bool hidesInForest;
+
+        [Header("구조물 규칙")]
+        [Tooltip("자기 편 목책 너머의 적을 찌를 수 있는지 (긴 창. GDD [확정] 창병, 2026-12-08)")]
+        public bool reachesOverPalisade;
 
         public float ChargeSpeed => moveSpeed * ChargeSpeedFactor;
 
@@ -69,24 +71,25 @@ namespace SalsuPrototype
             switch (unitClass)
             {
                 case UnitClass.Spearman:
-                    s.Set("창병", health: 120f, attack: 8f, range: 1.2f, interval: 1.2f, speed: 0.7f, morale: 100f);
+                    s.Set("창병", health: 120f, attack: 8f, range: 1.2f, interval: 1.2f, speed: 0.7f);
                     s.hidesInForest = true;
+                    s.reachesOverPalisade = true;
                     break;
                 case UnitClass.Swordsman:
-                    s.Set("검병", health: 110f, attack: 10f, range: 0.8f, interval: 1.0f, speed: 0.8f, morale: 100f);
+                    s.Set("검병", health: 110f, attack: 10f, range: 0.8f, interval: 1.0f, speed: 0.8f);
                     s.hidesInForest = true;
                     break;
                 case UnitClass.Archer:
-                    s.Set("궁병", health: 70f, attack: 5f, range: 8f, interval: 2.5f, speed: 0.8f, morale: 80f);
+                    s.Set("궁병", health: 70f, attack: 3f, range: 8f, interval: 2.5f, speed: 0.8f);
                     break;
                 case UnitClass.Cavalry:
-                    s.Set("기병", health: 100f, attack: 12f, range: 0.9f, interval: 1.1f, speed: 1.8f, morale: 100f);
+                    s.Set("기병", health: 100f, attack: 12f, range: 0.9f, interval: 1.1f, speed: 1.8f);
                     break;
             }
             return s;
         }
 
-        void Set(string name, float health, float attack, float range, float interval, float speed, float morale)
+        void Set(string name, float health, float attack, float range, float interval, float speed)
         {
             displayName = name;
             maxHealth = health;
@@ -94,7 +97,6 @@ namespace SalsuPrototype
             this.range = range;
             attackInterval = interval;
             moveSpeed = speed;
-            maxMorale = morale;
         }
     }
 }

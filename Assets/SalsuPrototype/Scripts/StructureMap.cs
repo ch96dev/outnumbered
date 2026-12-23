@@ -75,6 +75,18 @@ namespace SalsuPrototype
         public static bool CanBash(Vector2Int key, Team team) =>
             cells.TryGetValue(key, out var c) && c.owner != team && c.stats.blocksMovement && c.stats.healthPerCell > 0f;
 
+        // a와 b 사이(직선)에 team 편 목책 칸이 있는가. 0.25m 간격으로 짚어 본다.
+        public static bool PalisadeBetween(Vector3 a, Vector3 b, Team team)
+        {
+            if (layout == null || cells.Count == 0) return false;
+            var d = new Vector3(b.x - a.x, 0f, b.z - a.z);
+            int n = Mathf.CeilToInt(d.magnitude / 0.25f);
+            for (int i = 1; i < n; i++)
+                if (cells.TryGetValue(layout.WorldToCell(a + d * (i / (float)n)), out var c) && c.owner == team && c.stats.blocksMovement)
+                    return true;
+            return false;
+        }
+
         public static bool IsOwnedBy(Vector2Int key, Team team) => cells.TryGetValue(key, out var c) && c.owner == team;
 
         // 움직이는 기병이 이 칸에 들어올 때 받는 피해 (말뚝). 없으면 0.

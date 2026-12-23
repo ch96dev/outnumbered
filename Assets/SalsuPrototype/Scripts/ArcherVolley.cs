@@ -86,7 +86,7 @@ namespace SalsuPrototype
                 if (!a.tr.gameObject.activeSelf) a.tr.gameObject.SetActive(true);
                 if (a.t >= 1f)
                 {
-                    // 떨어졌다. 쏜 부대가 그사이 도주했어도 이미 쏜 화살은 맞는다. 대상이 끝났으면(죽음·도주·휩쓸림) 피해 없음.
+                    // 떨어졌다. 쏜 부대가 그사이 죽었어도 이미 쏜 화살은 맞는다. 대상이 끝났으면(전멸·휩쓸림) 피해 없음.
                     if (a.carriesHit && a.attacker != null && a.target != null && a.target.IsAlive) a.target.TakeHit(a.attacker);
                     a.busy = false;
                     a.attacker = a.target = null;

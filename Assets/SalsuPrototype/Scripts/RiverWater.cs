@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SalsuPrototype
 {
     // 물결치는 로우폴리 수면. 강 중심선을 따라 강폭보다 조금 넓은 띠 모양으로만 만든다.
-    // StartFlood()를 부르면 수위가 오르고, 둑 위치에서 하류(+x)로 물마루가 밀려간다.
+    // StartFlood()를 부르면 수위가 오르고, 둑 위치에서 하류(+x)로 물마루가 밀려간다. floodDuration 뒤에는 물이 빠진다.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public class RiverWater : MonoBehaviour
     {
@@ -12,6 +12,8 @@ namespace SalsuPrototype
         public float baseLevel = -0.25f;
         public float floodRise = 0.22f;
         public float riseDuration = 1.5f;
+        [Tooltip("둑이 무너진 뒤 물이 빠지기 시작할 때까지 (초). 그동안 강에 있는 부대는 휩쓸리고, 강에 새로 들어가지 못한다")]
+        public float floodDuration = 15f;   // 2026-12-08 [제안] 물결 항목
 
         [Header("홍수 물마루")]
         public float frontStartX = -8.5f;
@@ -33,9 +35,14 @@ namespace SalsuPrototype
         Vector3[] verts;
         float floodStartTime = -1f;
 
+        // IsFlooding: 둑이 무너졌다 (그 뒤로 계속 true). FloodActive: 아직 물이 빠지지 않았다.
         public bool IsFlooding => floodStartTime >= 0f;
         public float FloodTime => IsFlooding ? Time.time - floodStartTime : 0f;
-        public float Level => baseLevel + (IsFlooding ? Mathf.Clamp01(FloodTime / riseDuration) * floodRise : 0f);
+        public bool FloodActive => IsFlooding && FloodTime < floodDuration;
+        public float FloodRemaining => FloodActive ? floodDuration - FloodTime : 0f;
+        public float Level => baseLevel + (IsFlooding
+            ? (Mathf.Clamp01(FloodTime / riseDuration) - Mathf.Clamp01((FloodTime - floodDuration) / riseDuration)) * floodRise
+            : 0f);
         public float FrontX => IsFlooding ? frontStartX + FloodTime * frontSpeed : float.NegativeInfinity;
 
         void Awake()
