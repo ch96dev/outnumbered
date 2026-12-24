@@ -540,7 +540,7 @@ namespace SalsuPrototype
             string goal = $"상한 시간 {DefeatRules.FormatTime(defeatRules.timeLimit)}";
             if (defeatRules.protect == ProtectType.DefenseLine) goal = $"적 {defeatRules.lineSquads}부대가 노란 방어선을 넘으면 패배 · " + goal;
             GUI.Label(new Rect(Screen.width - 520, 40, 504, 26), goal, right);
-            GUI.Label(new Rect(Screen.width - 260, 12, 244, 30), $"군량 {placement.Remaining} / {placement.budget}", right);
+            GUI.Label(new Rect(Screen.width - 260, 12, 244, 30), $"금 {placement.Remaining} / {placement.gold}", right);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
                 ? $"숫자키(1~{Mathf.Min(placement.catalog.Count, 9)})로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
@@ -555,7 +555,7 @@ namespace SalsuPrototype
             {
                 var def = placement.catalog[i];
                 var style = i == placement.SelectedIndex ? selected : button;
-                if (GUI.Button(new Rect(x, y, w, h), $"{i + 1}. {def.displayName}\n군량 {def.cost}", style)) placement.Select(i);
+                if (GUI.Button(new Rect(x, y, w, h), $"{i + 1}. {def.displayName}\n금 {def.cost}", style)) placement.Select(i);
                 x += w + gap;
             }
             if (GUI.Button(new Rect(x, y, w, h), "기본 배치", button)) placement.ApplyDefaultLayout();

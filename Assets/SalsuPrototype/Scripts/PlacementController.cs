@@ -19,7 +19,7 @@ namespace SalsuPrototype
 
     // 준비 단계의 배치 입력과 규칙. 자리 계산은 PlacementLayout(혼합 방식)에 맡긴다.
     // - 숫자키(1부터 항목 순서대로) 또는 UI 버튼으로 항목 선택
-    // - 좌클릭: 배치 / 놓아 둔 자리를 좌클릭: 취소(군량 환불)
+    // - 좌클릭: 배치 / 놓아 둔 자리를 좌클릭: 취소(금 환불)
     // - 좌클릭 드래그: 지나간 곳에 고른 항목을 계속 놓는다. 놓아 둔 자리에서 시작하면 지나간 곳을 지운다
     // - R: 다음에 놓을 부대의 방향 돌리기. 놓아 둔 부대 위에서 누르면 그 부대를 돌린다
     // - F: 부대 폭 바꾸기. 놓아 둔 부대 위에서 누르면 그 부대를 바꾼다
@@ -27,13 +27,13 @@ namespace SalsuPrototype
     // - 강가 땅 칸: 나무가 빈틈없이 이어지면 목책, 띄어 놓으면 말뚝, 판 칸이 이어지면 참호 (StructureShapes)
     public class PlacementController : MonoBehaviour
     {
-        public int budget;
+        public int gold;   // 이 스테이지에서 쓸 수 있는 금
         public List<PlaceableDef> catalog = new List<PlaceableDef>();   // 이 스테이지에서 쓸 수 있는 항목. 버튼·숫자키 순서
 
         // 스테이지의 금과 쓸 수 있는 항목을 넣는다 (Init 전에 부른다).
         public void UseStage(StageDefinition stage)
         {
-            budget = stage.gold;
+            gold = stage.gold;
             catalog = new List<PlaceableDef>(stage.placeables);
             if (catalog.RemoveAll(d => d == null) > 0)
                 Debug.LogWarning($"[PlacementController] 스테이지 {stage.name}의 배치 항목에 빈 칸이 있어 건너뜁니다.");
@@ -41,7 +41,7 @@ namespace SalsuPrototype
 
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
-        public int Remaining => budget - Spent;
+        public int Remaining => gold - Spent;
         // 마우스 아래 자리 설명. 둑이 생기거나 없어진 직후 등에는 잠깐 그 안내를 대신 보여 준다.
         public string Hint => Time.unscaledTime < noticeUntil ? notice : hint;
         public bool Active { get; private set; }
@@ -204,7 +204,7 @@ namespace SalsuPrototype
         {
             if (def.IsStructure)
             {
-                string head = $"{def.displayName} · 군량 {def.cost}";
+                string head = $"{def.displayName} · 금 {def.cost}";
                 if (slot.zone == CellZone.River)
                 {
                     var cells = layout.RiverCellsInColumn(slot.key.x);
@@ -226,7 +226,7 @@ namespace SalsuPrototype
                 return def.IsAmbushIn(slot.zone)
                     ? $"숲에 둔 {def.displayName}은(는) 복병이 돼요. 물이 쏟아지면 돌격합니다"
                     : $"숲에 둔 {def.displayName}은(는) 복병이 되지 않아요 (숲에 숨는 건 창병·검병 같은 보병). 숲에서는 피해를 조금 덜 받아요";
-            return $"{def.displayName} · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
+            return $"{def.displayName} · 금 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
         }
 
         string PlacedHint(Placement p) => p.IsStructure
@@ -440,7 +440,7 @@ namespace SalsuPrototype
         public string CanPlace(PlaceableDef def, PlacementSlot slot)
         {
             if (placements.Exists(p => layout.Overlaps(p.slot, slot))) return "이미 배치된 자리와 겹쳐요";
-            if (def.cost > Remaining) return "군량이 부족해요";
+            if (def.cost > Remaining) return "금이 부족해요";
             if (def.kind == PlaceableKind.Dig)
                 return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null
                     : slot.zone == CellZone.River ? "강은 팔 수 없어요" : "여기는 팔 수 없어요 (강가 땅 칸에만)";
