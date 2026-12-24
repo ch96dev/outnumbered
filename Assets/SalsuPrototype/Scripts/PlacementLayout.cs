@@ -152,14 +152,15 @@ namespace SalsuPrototype
 
         // ---------- 자리 ----------
 
-        // 지형 위의 점을 kind 항목을 놓을 자리로 바꾼다. 지도 밖이면 false.
+        // 지형 위의 점을 항목을 놓을 자리로 바꾼다. 지도 밖이면 false.
+        // structure: 격자 칸에 놓는 재료·파기인지, 아니면 부대인지.
         // 부대는 기본 방향·폭으로 채운다. 바꾼 뒤에는 Evaluate로 구역을 다시 잰다.
-        public bool TrySnap(Vector3 worldPoint, PlaceableKind kind, out PlacementSlot slot)
+        public bool TrySnap(Vector3 worldPoint, bool structure, out PlacementSlot slot)
         {
             slot = default;
             if (Mathf.Abs(worldPoint.x) > LowPolyTerrain.SizeX * 0.5f || Mathf.Abs(worldPoint.z) > LowPolyTerrain.SizeZ * 0.5f) return false;
 
-            if (Placeables.IsStructure(kind))
+            if (structure)
             {
                 var c = WorldToCell(worldPoint);
                 var center = CellCenter(c);

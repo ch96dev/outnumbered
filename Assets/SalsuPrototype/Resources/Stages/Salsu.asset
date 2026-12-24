@@ -61,7 +61,13 @@ MonoBehaviour:
     squadSize: 9
     columns: 3
   gold: 300
-  placeables: 000000000100000002000000030000000400000005000000
+  placeables:
+  - {fileID: 11400000, guid: 98b899292d4d5284faa16b51fd25843c, type: 2}
+  - {fileID: 11400000, guid: a347f7453773ebc4a9479f35db756cdd, type: 2}
+  - {fileID: 11400000, guid: 50e90e07dbad21f42ae11484b013d97b, type: 2}
+  - {fileID: 11400000, guid: 566e5063140ef0549a98c3d80c0d1f67, type: 2}
+  - {fileID: 11400000, guid: f1c07a6ce3e0c4c4eb42908e9dd2a4e5, type: 2}
+  - {fileID: 11400000, guid: b9b33dd6c57be9b48ba8c89f2f85cddc, type: 2}
   commands:
   - type: 0
     displayName: "\uB451 \uBB34\uB108\uB728\uB9AC\uAE30"

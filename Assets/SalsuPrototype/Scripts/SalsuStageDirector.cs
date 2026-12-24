@@ -296,7 +296,7 @@ namespace SalsuPrototype
             {
                 if (p.IsStructure) continue;
                 foreach (var go in p.models) go.transform.SetParent(UnitsRoot, true);
-                var squad = Squad.Create(SquadsRoot, Team.Goguryeo, UnitStats.Get(Placeables.UnitClassOf(p.def.kind)),
+                var squad = Squad.Create(SquadsRoot, Team.Goguryeo, UnitStats.Get(p.def.unitClass),
                     p.slot.position, p.slot.yaw, p.slot.Columns, p.models);
                 if (squad.IsRanged) squad.OnRangedAttack = volley.Fire;   // 화살이 떨어질 때 피해를 준다
                 allSquads.Add(squad);
@@ -543,7 +543,7 @@ namespace SalsuPrototype
             GUI.Label(new Rect(Screen.width - 260, 12, 244, 30), $"군량 {placement.Remaining} / {placement.budget}", right);
 
             string hint = string.IsNullOrEmpty(placement.Hint)
-                ? "1~6으로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
+                ? $"숫자키(1~{Mathf.Min(placement.catalog.Count, 9)})로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
                 : placement.Hint;
             GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
 

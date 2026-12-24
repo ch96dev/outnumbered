@@ -4,48 +4,6 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    // 배치 항목 종류. 흙·나무·돌은 구조물 재료다 (GDD [확정]: 구조물은 역사에서 쓴 재료로 만든다).
-    // 파기는 재료 없이 땅을 파는 항목이다 (판 칸이 이어지면 참호).
-    public enum PlaceableKind { Archer, Spearman, Earth, Wood, Stone, Dig }
-
-    public static class Placeables
-    {
-        public static bool IsMaterial(PlaceableKind kind) =>
-            kind == PlaceableKind.Earth || kind == PlaceableKind.Wood || kind == PlaceableKind.Stone;
-
-        // 격자 칸에 놓는 항목 (재료와 파기)
-        public static bool IsStructure(PlaceableKind kind) => IsMaterial(kind) || kind == PlaceableKind.Dig;
-
-        // 둑이 되는 재료. [제안] 흙·나무·돌 모두 (둑·보에 흙, 돌, 나무 틀을 썼다). 스테이지별 재료는 M2에서 데이터로 정한다.
-        public static bool IsDamMaterial(PlaceableKind kind) => IsMaterial(kind);
-
-        // 부대 항목의 병종. 구조물 재료에는 쓰지 않는다.
-        public static UnitClass UnitClassOf(PlaceableKind kind) =>
-            kind == PlaceableKind.Archer ? UnitClass.Archer : UnitClass.Spearman;
-
-        // 이 부대를 이 구역에 두면 복병이 되는지. 병종 데이터의 hidesInForest를 따른다.
-        public static bool IsAmbushIn(PlaceableKind kind, CellZone zone) =>
-            !IsStructure(kind) && zone == CellZone.Forest && UnitStats.Get(UnitClassOf(kind)).hidesInForest;
-    }
-
-    // 배치할 수 있는 항목 정의. 나중에 ScriptableObject로 옮기기 쉽도록 데이터만 둔다.
-    [Serializable]
-    public class PlaceableDef
-    {
-        public string displayName;
-        public PlaceableKind kind;
-        public int cost;
-        public uint color;   // 구조물 재료 블록 색
-
-        public PlaceableDef(string name, PlaceableKind kind, int cost, uint color = 0)
-        {
-            displayName = name;
-            this.kind = kind;
-            this.cost = cost;
-            this.color = color;
-        }
-    }
-
     // 배치된 자리 하나. 궁병·창병은 한 자리에 한 부대(병사 6명), 재료·파기는 한 칸.
     public class Placement
     {
@@ -54,13 +12,13 @@ namespace SalsuPrototype
         public StructureType structure;   // 재료·파기 칸이 모양으로 이룬 구조물 (아직 아니면 None)
         public readonly List<GameObject> models = new List<GameObject>();
         public GameObject arrow;   // 준비 단계에서 부대 방향을 보여 주는 화살표
-        public bool IsStructure => Placeables.IsStructure(def.kind);
+        public bool IsStructure => def.IsStructure;
         // 숲 복병은 지형 규칙 (GDD [확정]): 숲에 둔 보병(숲에 숨는 병종)은 모두 복병이 된다.
-        public bool IsAmbush => !IsStructure && Placeables.IsAmbushIn(def.kind, slot.zone);
+        public bool IsAmbush => def.IsAmbushIn(slot.zone);
     }
 
     // 준비 단계의 배치 입력과 규칙. 자리 계산은 PlacementLayout(혼합 방식)에 맡긴다.
-    // - 숫자키 1~6 또는 UI 버튼으로 항목 선택
+    // - 숫자키(1부터 항목 순서대로) 또는 UI 버튼으로 항목 선택
     // - 좌클릭: 배치 / 놓아 둔 자리를 좌클릭: 취소(군량 환불)
     // - 좌클릭 드래그: 지나간 곳에 고른 항목을 계속 놓는다. 놓아 둔 자리에서 시작하면 지나간 곳을 지운다
     // - R: 다음에 놓을 부대의 방향 돌리기. 놓아 둔 부대 위에서 누르면 그 부대를 돌린다
@@ -69,28 +27,16 @@ namespace SalsuPrototype
     // - 강가 땅 칸: 나무가 빈틈없이 이어지면 목책, 띄어 놓으면 말뚝, 판 칸이 이어지면 참호 (StructureShapes)
     public class PlacementController : MonoBehaviour
     {
-        public int budget = 300;
-        public List<PlaceableDef> catalog = new List<PlaceableDef>
-        {
-            new PlaceableDef("궁병", PlaceableKind.Archer, 20),
-            new PlaceableDef("창병", PlaceableKind.Spearman, 15),
-            new PlaceableDef("흙", PlaceableKind.Earth, 5, 0x7B5B3A),
-            new PlaceableDef("나무", PlaceableKind.Wood, 6, 0xB08850),
-            new PlaceableDef("돌", PlaceableKind.Stone, 8, 0x9C9C88),
-            new PlaceableDef("파기", PlaceableKind.Dig, 3, 0x6B5038),
-        };
+        public int budget;
+        public List<PlaceableDef> catalog = new List<PlaceableDef>();   // 이 스테이지에서 쓸 수 있는 항목. 버튼·숫자키 순서
 
-        // 스테이지의 금과 쓸 수 있는 항목을 넣는다 (Init 전에 부른다). 항목의 이름·비용은 catalog에 있다.
+        // 스테이지의 금과 쓸 수 있는 항목을 넣는다 (Init 전에 부른다).
         public void UseStage(StageDefinition stage)
         {
             budget = stage.gold;
-            var all = catalog;
-            catalog = new List<PlaceableDef>();
-            foreach (var kind in stage.placeables)
-            {
-                var def = all.Find(d => d.kind == kind);
-                if (def != null) catalog.Add(def);
-            }
+            catalog = new List<PlaceableDef>(stage.placeables);
+            if (catalog.RemoveAll(d => d == null) > 0)
+                Debug.LogWarning($"[PlacementController] 스테이지 {stage.name}의 배치 항목에 빈 칸이 있어 건너뜁니다.");
         }
 
         public int SelectedIndex { get; private set; }
@@ -176,7 +122,7 @@ namespace SalsuPrototype
         {
             if (!Active) return;
 
-            for (int i = 0; i < catalog.Count && i < 6; i++)
+            for (int i = 0; i < catalog.Count && i < 9; i++)
                 if (InputCompat.KeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) Select(i);
 
             var mouse = InputCompat.MousePosition;
@@ -200,10 +146,10 @@ namespace SalsuPrototype
             if (!held && !down) drag = Drag.None;
 
             var def = catalog[SelectedIndex];
-            bool structure = Placeables.IsStructure(def.kind);
-            layout.ShowStructureGrid(Placeables.IsMaterial(def.kind), structure);
+            bool structure = def.IsStructure;
+            layout.ShowStructureGrid(def.IsMaterial, structure);
 
-            if (!ground.HasValue || !layout.TrySnap(ground.Value, def.kind, out var slot))
+            if (!ground.HasValue || !layout.TrySnap(ground.Value, structure, out var slot))
             {
                 if (rotate) RotateFacing();
                 if (widen) columns = SquadFormation.NextColumns(columns);
@@ -256,7 +202,7 @@ namespace SalsuPrototype
 
         string ZoneHint(PlaceableDef def, PlacementSlot slot)
         {
-            if (Placeables.IsStructure(def.kind))
+            if (def.IsStructure)
             {
                 string head = $"{def.displayName} · 군량 {def.cost}";
                 if (slot.zone == CellZone.River)
@@ -277,7 +223,7 @@ namespace SalsuPrototype
                 }
             }
             if (slot.zone == CellZone.Forest)
-                return Placeables.IsAmbushIn(def.kind, slot.zone)
+                return def.IsAmbushIn(slot.zone)
                     ? $"숲에 둔 {def.displayName}은(는) 복병이 돼요. 물이 쏟아지면 돌격합니다"
                     : $"숲에 둔 {def.displayName}은(는) 복병이 되지 않아요 (숲에 숨는 건 창병·검병 같은 보병). 숲에서는 피해를 조금 덜 받아요";
             return $"{def.displayName} · 군량 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
@@ -358,7 +304,7 @@ namespace SalsuPrototype
             {
                 // 강바닥에서 물 위까지 쌓인 재료
                 float bottom = c.y - 0.05f, top = Mathf.Max(water != null ? water.baseLevel + 0.3f : 0.05f, c.y + 0.2f);
-                Block(root, new Vector3(c.x, (bottom + top) * 0.5f, c.z), new Vector3(cell * 0.88f, top - bottom, cell * 0.88f), Quaternion.identity, def.color);
+                Block(root, new Vector3(c.x, (bottom + top) * 0.5f, c.z), new Vector3(cell * 0.88f, top - bottom, cell * 0.88f), Quaternion.identity, def.ColorHex);
                 return root;
             }
 
@@ -385,7 +331,7 @@ namespace SalsuPrototype
                         float y = LowPolyTerrain.Height(x, baseZ);
                         float half = length * 0.5f;
                         var center = new Vector3(x, y + Mathf.Sin(tilt * Mathf.Deg2Rad) * half, baseZ - Mathf.Cos(tilt * Mathf.Deg2Rad) * half);
-                        Block(root, center, new Vector3(0.06f, 0.06f, length), Quaternion.Euler(tilt, 0f, 0f), def.color);
+                        Block(root, center, new Vector3(0.06f, 0.06f, length), Quaternion.Euler(tilt, 0f, 0f), def.ColorHex);
                     }
                     break;
                 case PlaceableKind.Dig:
@@ -396,7 +342,7 @@ namespace SalsuPrototype
                     surface.transform.SetParent(root.transform, false);
                     surface.AddComponent<MeshFilter>().sharedMesh = layout.CellSurfaceMesh(slot.key, 0.06f);   // 땅 칸 격자 표시보다 위
                     var mr = surface.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = LowPolyMaterials.Get(trench ? 0x3E2E1Eu : def.color);
+                    mr.sharedMaterial = LowPolyMaterials.Get(trench ? 0x3E2E1Eu : def.ColorHex);
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     if (trench)
                     {
@@ -407,7 +353,7 @@ namespace SalsuPrototype
                 }
                 default:
                     // 흙·돌 더미 (땅에서는 아직 구조물이 아님)
-                    Block(root, new Vector3(c.x, c.y + 0.1f, c.z), new Vector3(cell * 0.7f, 0.2f, cell * 0.7f), Quaternion.identity, def.color);
+                    Block(root, new Vector3(c.x, c.y + 0.1f, c.z), new Vector3(cell * 0.7f, 0.2f, cell * 0.7f), Quaternion.identity, def.ColorHex);
                     break;
             }
             return root;
@@ -456,7 +402,7 @@ namespace SalsuPrototype
                 if (cells.Count == 0) continue;
                 bool full = true;
                 foreach (var c in cells)
-                    if (!placements.Exists(p => p.IsStructure && Placeables.IsDamMaterial(p.def.kind) && p.slot.key == c)) { full = false; break; }
+                    if (!placements.Exists(p => p.IsStructure && p.def.buildsDam && p.slot.key == c)) { full = false; break; }
                 if (full) { found = col; break; }
             }
             if (found == damColumn) return;
@@ -498,7 +444,7 @@ namespace SalsuPrototype
             if (def.kind == PlaceableKind.Dig)
                 return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null
                     : slot.zone == CellZone.River ? "강은 팔 수 없어요" : "여기는 팔 수 없어요 (강가 땅 칸에만)";
-            if (Placeables.IsStructure(def.kind))
+            if (def.IsStructure)
                 return slot.zone != CellZone.None ? null : "재료는 강 칸(주황)과 강가 땅 칸(흰색)에만 놓을 수 있어요";
             return slot.zone == CellZone.Bank || slot.zone == CellZone.Forest ? null : "여기엔 부대를 둘 수 없어요";
         }
@@ -516,7 +462,7 @@ namespace SalsuPrototype
             }
             else
             {
-                bool archer = def.kind == PlaceableKind.Archer;
+                bool archer = def.unitClass == UnitClass.Archer;
                 for (int i = 0; i < SquadFormation.Size; i++) p.models.Add(modelFactory(Team.Goguryeo, archer));
                 p.arrow = CreateArrow(transform);
                 p.arrow.SetActive(Active);
@@ -528,9 +474,12 @@ namespace SalsuPrototype
             return true;
         }
 
-        // 월드 위치로 배치한다(기본 배치용). 기본 방향·폭으로 놓는다.
-        bool TryPlaceAt(PlaceableKind kind, Vector3 worldPoint) =>
-            layout.TrySnap(worldPoint, kind, out var slot) && TryPlace(IndexOf(kind), slot);
+        // 월드 위치에 부대를 배치한다(기본 배치용). 기본 방향·폭으로 놓는다. 이 스테이지에 없는 병종이면 놓지 않는다.
+        bool TryPlaceSquad(UnitClass unitClass, Vector3 worldPoint)
+        {
+            int i = catalog.FindIndex(d => d.IsSquad && d.unitClass == unitClass);
+            return i >= 0 && layout.TrySnap(worldPoint, false, out var slot) && TryPlace(i, slot);
+        }
 
         public void Remove(Placement p)
         {
@@ -550,24 +499,22 @@ namespace SalsuPrototype
         public void ApplyDefaultLayout()
         {
             ClearAll();
-            int earth = IndexOf(PlaceableKind.Earth);
+            int earth = catalog.FindIndex(d => d.kind == PlaceableKind.Earth);
             foreach (var c in layout.RiverCellsInColumn(layout.ColumnOf(-8.25f)))
-                TryPlace(earth, new PlacementSlot { position = OnGround(layout.CellCenter(c)), zone = CellZone.River, key = c, onGrid = true, yaw = PlacementLayout.DefaultYaw });
+                if (earth >= 0) TryPlace(earth, new PlacementSlot { position = OnGround(layout.CellCenter(c)), zone = CellZone.River, key = c, onGrid = true, yaw = PlacementLayout.DefaultYaw });
             foreach (float x in new[] { -1.5f, -0.5f, 0.5f, 1.5f, 2.5f })
-                TryPlaceAt(PlaceableKind.Archer, new Vector3(x, 0f, 3.5f));
+                TryPlaceSquad(UnitClass.Archer, new Vector3(x, 0f, 3.5f));
             foreach (var pos in new[] { new Vector3(7.5f, 0, 5.5f), new Vector3(8.5f, 0, 5.5f), new Vector3(7.5f, 0, 6.5f), new Vector3(8.5f, 0, 6.5f) })
-                TryPlaceAt(PlaceableKind.Spearman, pos);
+                TryPlaceSquad(UnitClass.Spearman, pos);
         }
 
         static Vector3 OnGround(Vector3 p) => new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
-
-        int IndexOf(PlaceableKind kind) => catalog.FindIndex(d => d.kind == kind);
 
         // ---------- 미리보기 ----------
 
         void UpdatePreview(PlaceableDef def, PlacementSlot slot, bool visible)
         {
-            if (Placeables.IsStructure(def.kind) || !visible)
+            if (def.IsStructure || !visible)
             {
                 HidePreview();
                 return;
@@ -578,7 +525,7 @@ namespace SalsuPrototype
                 preview = new GameObject("PlacementPreview");
                 foreach (var o in SquadFormation.Offsets(slot.Columns))
                 {
-                    var m = modelFactory(Team.Goguryeo, def.kind == PlaceableKind.Archer);
+                    var m = modelFactory(Team.Goguryeo, def.unitClass == UnitClass.Archer);
                     m.transform.SetParent(preview.transform, false);
                     m.transform.localPosition = o;
                     m.transform.localRotation = Quaternion.identity;

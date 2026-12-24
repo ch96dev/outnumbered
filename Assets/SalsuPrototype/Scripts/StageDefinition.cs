@@ -71,8 +71,8 @@ namespace SalsuPrototype
         [Header("준비 단계")]
         [Tooltip("쓸 수 있는 금 (GDD [확정] 자원 이름은 금)")]
         public int gold = 300;
-        [Tooltip("쓸 수 있는 배치 항목. 화면 버튼과 숫자키가 이 순서다")]
-        public PlaceableKind[] placeables = Array.Empty<PlaceableKind>();
+        [Tooltip("쓸 수 있는 배치 항목. 화면 버튼과 숫자키(1~9)가 이 순서다. 해법이 드러나지 않게 쓰지 않는 항목도 섞는다 (GDD [확정])")]
+        public PlaceableDef[] placeables = Array.Empty<PlaceableDef>();
 
         [Header("전투")]
         public TacticalCommand[] commands = Array.Empty<TacticalCommand>();
@@ -121,11 +121,7 @@ namespace SalsuPrototype
                 new EnemyWave { departDelay = 8f, squads = new[] { new Vector2(-4.55f, -3.55f), new Vector2(0.45f, -3.55f), new Vector2(5.45f, -3.55f) } },
             };
             s.gold = 300;
-            s.placeables = new[]
-            {
-                PlaceableKind.Archer, PlaceableKind.Spearman,
-                PlaceableKind.Earth, PlaceableKind.Wood, PlaceableKind.Stone, PlaceableKind.Dig,
-            };
+            s.placeables = Array.ConvertAll(PlaceableDef.DefaultNames, PlaceableDef.Load);
             s.commands = new[] { new TacticalCommand { type = TacticalCommandType.BreakDam, displayName = "둑 무너뜨리기" } };
             s.unitOverrides = new[] { new UnitStatOverride { unitClass = UnitClass.Archer, field = UnitStatField.Attack, value = 3f } };
             s.structureOverrides = new[] { new StructureStatOverride { structure = StructureType.Palisade, field = StructureStatField.HealthPerCell, value = 30f } };

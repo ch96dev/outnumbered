@@ -68,9 +68,9 @@ Input System 패키지와 기존 Input Manager를 둘 다 지원해요.
 
 ## 배치 항목 바꾸기
 
-`PlacementController`의 `catalog` 목록에서 이름과 군량을 바꿀 수 있어요. 군량 총량은 `budget`이에요.
-구역 규칙(강에서 떨어진 거리, 최대 경사 등)은 `PlacementGrid` 인스펙터의 "구역 규칙"에서 조정하세요.
-새 종류(예: 기병, 목책)를 추가하려면 `PlaceableKind`에 값을 넣고 `CanPlace`와 `TryPlace`에 규칙을 추가하면 됩니다.
+항목마다 `Resources/Placeables`에 에셋이 하나씩 있어요. 여기서 이름과 비용을 바꿉니다.
+스테이지에서 쓸 항목과 순서, 자원 총량, 구역 규칙은 `Resources/Stages/Salsu.asset`에서 바꿉니다.
+검병·기병처럼 있는 병종을 새 항목으로 넣으려면 Create > Outnumbered > Placeable로 에셋을 만들고 (종류 `Squad`, 병종 선택) 스테이지의 `Placeables`에 추가하세요.
 
 ## 알아 둘 점
 

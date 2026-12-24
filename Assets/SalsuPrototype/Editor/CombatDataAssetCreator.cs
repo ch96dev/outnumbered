@@ -9,6 +9,7 @@ namespace SalsuPrototype.EditorTools
     // - 병종 능력치: Resources/UnitStats/{병종}.asset
     // - 상성·지형 보정: Resources/CombatRules.asset
     // - 구조물 수치: Resources/StructureStats/{종류}.asset (목책·말뚝·참호)
+    // - 배치 항목: Resources/Placeables/{이름}.asset (부대·재료·파기)
     // - 스테이지: Resources/Stages/Salsu.asset (살수대첩)
     // 이미 있는 에셋은 건드리지 않는다. 수치는 만든 뒤 인스펙터에서 고친다.
     public static class CombatDataAssetCreator
@@ -46,6 +47,17 @@ namespace SalsuPrototype.EditorTools
                 created++;
             }
 
+            string placeableFolder = $"{ResourcesFolder}/{PlaceableDef.ResourceFolder}";
+            Directory.CreateDirectory(placeableFolder);
+            foreach (var n in PlaceableDef.DefaultNames)
+            {
+                string path = $"{placeableFolder}/{n}.asset";
+                if (AssetDatabase.LoadAssetAtPath<PlaceableDef>(path) != null) continue;
+                AssetDatabase.CreateAsset(PlaceableDef.CreateDefault(n), path);
+                created++;
+            }
+
+            // 스테이지는 배치 항목 에셋을 참조하므로 맨 나중에 만든다.
             string stageFolder = $"{ResourcesFolder}/{StageDefinition.ResourceFolder}";
             Directory.CreateDirectory(stageFolder);
             string salsuPath = $"{stageFolder}/Salsu.asset";
