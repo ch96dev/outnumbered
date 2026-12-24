@@ -7,6 +7,9 @@ namespace SalsuPrototype
     // 병종은 역할과 규칙이고 나라와 상관없다. 겉모습은 나라별로 바뀐다.
     public enum UnitClass { Spearman, Swordsman, Archer, Cavalry }
 
+    // 스테이지가 덮어쓸 수 있는 병종 수치 (StageDefinition.unitOverrides)
+    public enum UnitStatField { MaxHealth, Attack, Range, AttackInterval, MoveSpeed }
+
     // 병종 하나의 능력치. 부대(병사 6명 모델) 단위 값이다 (GDD [제안] "부대 단위로 체력, 공격력, ...").
     // 에셋은 Resources/UnitStats/{병종}.asset 에 있고, 메뉴 Outnumbered > 전투 데이터 에셋 만들기로 없는 것을 만든다.
     // 수치는 모두 임시값이다. 전투 계산을 만들며 맞춘다. 지형에 따른 속도 보정은 CombatRules에 있다.
@@ -46,8 +49,16 @@ namespace SalsuPrototype
         public float ChargeSpeed => moveSpeed * ChargeSpeedFactor;
 
         static readonly Dictionary<UnitClass, UnitStats> cache = new Dictionary<UnitClass, UnitStats>();
+        static UnitStatOverride[] overrides = System.Array.Empty<UnitStatOverride>();
 
-        // 병종 능력치. 에셋이 없으면 코드 기본값을 쓰고 한 번 경고한다.
+        // 지금 스테이지에서 바꾸는 수치 (StageDefinition.Activate). 앞 스테이지에서 바꾼 값은 남지 않는다.
+        public static void UseOverrides(UnitStatOverride[] stageOverrides)
+        {
+            overrides = stageOverrides ?? System.Array.Empty<UnitStatOverride>();
+            cache.Clear();
+        }
+
+        // 지금 스테이지의 병종 능력치. 에셋이 없으면 코드 기본값을 쓰고 한 번 경고한다.
         public static UnitStats Get(UnitClass unitClass)
         {
             if (cache.TryGetValue(unitClass, out var stats) && stats != null) return stats;
@@ -57,8 +68,26 @@ namespace SalsuPrototype
                 Debug.LogWarning($"[UnitStats] Resources/{ResourceFolder}/{unitClass}.asset 이 없어 코드 기본값을 씁니다. 메뉴 Outnumbered > 전투 데이터 에셋 만들기");
                 stats = CreateDefault(unitClass);
             }
+            // 덮어쓸 값이 있으면 복사본에 넣는다. 에셋은 모든 스테이지가 함께 쓰므로 고치지 않는다.
+            if (System.Array.Exists(overrides, o => o.unitClass == unitClass))
+            {
+                stats = Instantiate(stats);
+                foreach (var o in overrides) if (o.unitClass == unitClass) stats.Apply(o);
+            }
             cache[unitClass] = stats;
             return stats;
+        }
+
+        void Apply(UnitStatOverride o)
+        {
+            switch (o.field)
+            {
+                case UnitStatField.MaxHealth: maxHealth = o.value; break;
+                case UnitStatField.Attack: attack = o.value; break;
+                case UnitStatField.Range: range = o.value; break;
+                case UnitStatField.AttackInterval: attackInterval = o.value; break;
+                case UnitStatField.MoveSpeed: moveSpeed = o.value; break;
+            }
         }
 
         // 기본값 (임시). GDD 병종 표의 역할을 따른다:

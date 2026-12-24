@@ -80,6 +80,19 @@ namespace SalsuPrototype
             new PlaceableDef("파기", PlaceableKind.Dig, 3, 0x6B5038),
         };
 
+        // 스테이지의 금과 쓸 수 있는 항목을 넣는다 (Init 전에 부른다). 항목의 이름·비용은 catalog에 있다.
+        public void UseStage(StageDefinition stage)
+        {
+            budget = stage.gold;
+            var all = catalog;
+            catalog = new List<PlaceableDef>();
+            foreach (var kind in stage.placeables)
+            {
+                var def = all.Find(d => d.kind == kind);
+                if (def != null) catalog.Add(def);
+            }
+        }
+
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
         public int Remaining => budget - Spent;

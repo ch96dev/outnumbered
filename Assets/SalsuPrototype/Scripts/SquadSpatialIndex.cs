@@ -12,19 +12,25 @@ namespace SalsuPrototype
     {
         public const float CellSize = 2f;
 
-        static readonly float originX = -LowPolyTerrain.SizeX * 0.5f, originZ = -LowPolyTerrain.SizeZ * 0.5f;
-        static readonly int cellsX = Mathf.CeilToInt(LowPolyTerrain.SizeX / CellSize);
-        static readonly int cellsZ = Mathf.CeilToInt(LowPolyTerrain.SizeZ / CellSize);
-        static readonly List<Squad>[] buckets = CreateBuckets();
+        static float originX, originZ;
+        static int cellsX, cellsZ;
+        static List<Squad>[] buckets;
         static readonly Dictionary<Squad, int> cellOf = new Dictionary<Squad, int>();
+
+        static SquadSpatialIndex() => Rebuild();
 
         public static int Count => cellOf.Count;
 
-        static List<Squad>[] CreateBuckets()
+        // 지금 스테이지의 맵 크기에 맞춰 칸을 새로 나눈다 (StageDefinition.Activate). 등록된 부대는 모두 빠진다.
+        public static void Rebuild()
         {
-            var b = new List<Squad>[cellsX * cellsZ];
-            for (int i = 0; i < b.Length; i++) b[i] = new List<Squad>();
-            return b;
+            originX = -LowPolyTerrain.SizeX * 0.5f;
+            originZ = -LowPolyTerrain.SizeZ * 0.5f;
+            cellsX = Mathf.CeilToInt(LowPolyTerrain.SizeX / CellSize);
+            cellsZ = Mathf.CeilToInt(LowPolyTerrain.SizeZ / CellSize);
+            buckets = new List<Squad>[cellsX * cellsZ];
+            for (int i = 0; i < buckets.Length; i++) buckets[i] = new List<Squad>();
+            cellOf.Clear();
         }
 
         static int CellX(float x) => Mathf.Clamp(Mathf.FloorToInt((x - originX) / CellSize), 0, cellsX - 1);

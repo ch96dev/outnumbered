@@ -9,16 +9,19 @@ namespace SalsuPrototype
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
     public class LowPolyTerrain : MonoBehaviour
     {
-        public const float SizeX = 40f;
-        public const float SizeZ = 26f;
-        public const int SegX = 80;   // 정점 간격 0.5m
-        public const int SegZ = 52;
+        // 지금 스테이지의 지형 모양. StageDefinition.Activate가 월드를 만들기 전에 정한다.
+        static TerrainSettings settings = new TerrainSettings();
 
-        public const float RiverHalfWidth = 1.7f;
-        public const float RiverDepth = 0.85f;
+        public static void Configure(TerrainSettings stageTerrain) => settings = stageTerrain;
+
+        public static float SizeX => settings.sizeX;
+        public static float SizeZ => settings.sizeZ;
+        public static int SegX => settings.SegX;
+        public static int SegZ => settings.SegZ;
+        public static float RiverHalfWidth => settings.riverHalfWidth;
 
         // 강 중심선(z) — x에 따라 완만하게 굽이친다.
-        public static float RiverCenter(float x) => 0.7f * Mathf.Sin(x * 0.3f);
+        public static float RiverCenter(float x) => settings.RiverCenter(x);
 
         static float Hash(float x, float z)
         {
@@ -28,16 +31,17 @@ namespace SalsuPrototype
 
         public static float Height(float x, float z)
         {
-            float y = Mathf.Sin(x * 0.9f) * Mathf.Cos(z * 0.8f) * 0.15f + (Hash(x, z) - 0.5f) * 0.12f;
-            float d = Mathf.Abs(z - RiverCenter(x));
-            if (d < RiverHalfWidth)
+            var s = settings;
+            float y = Mathf.Sin(x * 0.9f) * Mathf.Cos(z * 0.8f) * s.bumpHeight + (Hash(x, z) - 0.5f) * s.noiseHeight;
+            float d = Mathf.Abs(z - s.RiverCenter(x));
+            if (d < s.riverHalfWidth)
             {
-                float k = 1f - d / RiverHalfWidth;
-                y -= RiverDepth * k * k * (3f - 2f * k);
+                float k = 1f - d / s.riverHalfWidth;
+                y -= s.riverDepth * k * k * (3f - 2f * k);
             }
-            // 적 쪽은 언덕으로 올라가다 z = -9.5부터 고원, 아군 쪽은 강가 뒤(z > 9)부터 완만하게 오른다.
-            if (z < -4.5f) y += Mathf.Min(-4.5f - z, 5f) * 0.45f;
-            if (z > 9f) y += (z - 9f) * 0.2f;
+            // 적 쪽은 언덕으로 올라가다 고원이 되고, 아군 쪽은 강가 뒤부터 완만하게 오른다.
+            if (z < s.enemyHillZ) y += Mathf.Min(s.enemyHillZ - z, s.enemyHillLength) * s.enemyHillSlope;
+            if (z > s.allyHillZ) y += (z - s.allyHillZ) * s.allyHillSlope;
             return y;
         }
 

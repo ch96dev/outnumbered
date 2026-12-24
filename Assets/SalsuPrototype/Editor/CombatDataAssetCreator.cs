@@ -9,6 +9,7 @@ namespace SalsuPrototype.EditorTools
     // - 병종 능력치: Resources/UnitStats/{병종}.asset
     // - 상성·지형 보정: Resources/CombatRules.asset
     // - 구조물 수치: Resources/StructureStats/{종류}.asset (목책·말뚝·참호)
+    // - 스테이지: Resources/Stages/Salsu.asset (살수대첩)
     // 이미 있는 에셋은 건드리지 않는다. 수치는 만든 뒤 인스펙터에서 고친다.
     public static class CombatDataAssetCreator
     {
@@ -42,6 +43,15 @@ namespace SalsuPrototype.EditorTools
             if (AssetDatabase.LoadAssetAtPath<CombatRules>(rulesPath) == null)
             {
                 AssetDatabase.CreateAsset(CombatRules.CreateDefault(), rulesPath);
+                created++;
+            }
+
+            string stageFolder = $"{ResourcesFolder}/{StageDefinition.ResourceFolder}";
+            Directory.CreateDirectory(stageFolder);
+            string salsuPath = $"{stageFolder}/Salsu.asset";
+            if (AssetDatabase.LoadAssetAtPath<StageDefinition>(salsuPath) == null)
+            {
+                AssetDatabase.CreateAsset(StageDefinition.CreateSalsu(), salsuPath);
                 created++;
             }
 

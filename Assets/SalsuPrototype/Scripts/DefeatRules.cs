@@ -8,7 +8,7 @@ namespace SalsuPrototype
     public enum DefeatReason { None, AllAlliesDead, LineCrossed, TimeOver }
 
     // 스테이지의 패배 조건 수치. 아군 전멸과 시간 초과는 공통이고, 지켜야 할 것은 스테이지마다 다르다.
-    // 기본값은 살수대첩 (2026-12-23 사용자 결정). 나중에 StageDefinition으로 옮긴다 (ROADMAP M2).
+    // 기본값은 살수대첩 (2026-12-23 사용자 결정). StageDefinition에 들어 있다.
     [System.Serializable]
     public class DefeatRules
     {

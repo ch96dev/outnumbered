@@ -28,7 +28,8 @@ namespace SalsuPrototype
         [Tooltip("강 가장자리(RiverHalfWidth) 바깥으로 수면을 더 펼칠 폭")]
         public float bankMargin = 0.4f;
 
-        const int SegX = LowPolyTerrain.SegX, SegZ = LowPolyTerrain.SegZ;
+        static int SegX => LowPolyTerrain.SegX;
+        static int SegZ => LowPolyTerrain.SegZ;
 
         Mesh mesh;
         Vector3[] baseVerts;

@@ -9,29 +9,20 @@ namespace SalsuPrototype
     // 지형, 강물, 격자, 병사, 카메라, 조명, UI가 전부 코드로 생성된다.
     //
     // 흐름: 준비(Preparation) → 적 도하(Crossing) → 둑 붕괴(Flooding) → 복병 돌격(Ambush) → 승리(Victory)
-    // 아군 전멸·방어선 돌파·시간 초과면 언제든 패배(Defeat). 조건 수치는 DefeatRules.
+    // 아군 전멸·방어선 돌파·시간 초과면 언제든 패배(Defeat). 조건 수치는 StageDefinition의 DefeatRules.
     public class SalsuStageDirector : MonoBehaviour
     {
         public enum Phase { Preparation, Crossing, Flooding, Ambush, Victory, Defeat }
+
+        [Tooltip("이 씬에서 할 스테이지. 지형·구역·적 물결·금·패배 조건·역사 정보가 들어 있다. 비워 두면 살수대첩 기본값")]
+        public StageDefinition stage;
 
         [Header("실제 에셋으로 교체 (비워 두면 기본 도형 병사 사용)")]
         public GameObject suiSoldierPrefab;
         public GameObject goguryeoSpearmanPrefab;
         public GameObject goguryeoArcherPrefab;
 
-        [Header("적 병종 (수나라 별동대 보병. 모델은 창을 든 병사)")]
-        public UnitClass suiSoldierClass = UnitClass.Spearman;
-
-        [Header("적 배치")]
-        public float[] wadingSquadX = { -3.2f, -0.6f, 2f };
-        public float[] farBankSquadX = { -5f, 0f, 5f };
-        public float wadingY = -0.5f;
-
-        // 물결 (2026-12-08 사용자 결정): 적은 무리로 나뉘어 처음부터 건너편 강가에 서 있다가, 정한 시각에 반드시 출발한다.
-        // 화살을 맞아도 앞당겨지지 않는다. 수치는 [제안]. 나중에 StageDefinition의 적 웨이브로 옮긴다 (ROADMAP M2).
-        [Header("적 물결 (전투 시작 뒤 출발까지, 초)")]
-        public float firstWaveDelay = 0f;    // 앞줄 (wadingSquadX)
-        public float secondWaveDelay = 8f;   // 뒷줄 (farBankSquadX)
+        public float wadingY = -0.5f;   // 물속에서 병사 모델이 잠기는 최소 높이
 
         // 홍수 동안 건너편에서 기다리는 적은 아군 원거리 부대의 사거리 밖으로 물러선다 (2026-12-08 사용자 결정). 수치는 [제안].
         [Header("홍수 중 대기")]
@@ -42,11 +33,9 @@ namespace SalsuPrototype
         public float sweptMessageDelay = 3.2f;
         public float ambushTriggerDistance = 2f;
 
-        [Header("패배 조건 (2026-12-23 사용자 결정)")]
-        public DefeatRules defeatRules = new DefeatRules();
-
-        [Header("역사 재현 (2026-12-23 사용자 결정)")]
-        public HistoryRules history = new HistoryRules();
+        DefeatRules defeatRules => stage.defeat;
+        HistoryRules history => stage.history;
+        TacticalCommand breakDam;   // 이 스테이지에서 쓸 수 있을 때만 있다
 
         public Phase phase { get; private set; } = Phase.Preparation;
         public DefeatReason defeatReason { get; private set; }
@@ -80,12 +69,21 @@ namespace SalsuPrototype
 
         void Start()
         {
+            if (stage == null)
+            {
+                Debug.LogWarning("[SalsuStageDirector] 스테이지가 비어 있어 살수대첩 기본값을 씁니다.");
+                stage = StageDefinition.CreateSalsu();
+            }
+            stage.Activate();   // 월드를 만들기 전에 지형·구역·수치를 정한다
+            breakDam = stage.FindCommand(TacticalCommandType.BreakDam);
+
             SetupLightingAndCamera();
             BuildWorld();
-            SpawnWadingEnemies();
-            SpawnFarBankEnemies();
+            foreach (var wave in stage.waves)
+                foreach (var p in wave.squads) wading.Add(SpawnEnemySquad(wave, p));
 
             placement = new GameObject("Placement", typeof(PlacementController)).GetComponent<PlacementController>();
+            placement.UseStage(stage);
             placement.Init(layout, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
         }
 
@@ -155,7 +153,7 @@ namespace SalsuPrototype
             var layoutGo = new GameObject("PlacementLayout", typeof(PlacementLayout));
             layoutGo.transform.SetParent(world, false);
             layout = layoutGo.GetComponent<PlacementLayout>();
-            layout.Build(new PlacementZoneMap());
+            layout.Build(stage.zones);
 
             var deco = new GameObject("Decoration").transform;
             deco.SetParent(world, false);
@@ -171,7 +169,7 @@ namespace SalsuPrototype
                 LowPolyShapes.CreateCone("Mountain", deco, pos, d, hgt, 5, (i & 1) == 1 ? 0x8A9A7Au : 0x7D8C6Eu);
             }
 
-            // 숲 두 곳 (PlacementZoneMap의 숲 구역과 같은 범위)
+            // 숲 두 곳 (살수대첩 StageDefinition의 숲 구역과 같은 범위)
             for (int i = 0; i < 22; i++) Tree(deco, 5f + Hash(i, 7) * 6f, 4f + Hash(i, 8) * 3.5f);
             for (int i = 0; i < 14; i++) Tree(deco, -11f + Hash(i, 9) * 4f, 3.5f + Hash(i, 5) * 3.5f);
             // 적 강가 뒤
@@ -257,12 +255,11 @@ namespace SalsuPrototype
         Transform UnitsRoot => unitsRoot != null ? unitsRoot : (unitsRoot = new GameObject("Units").transform);
         Transform SquadsRoot => squadsRoot != null ? squadsRoot : (squadsRoot = new GameObject("Squads").transform);
 
-        const int EnemySquadSize = 9, EnemyColumns = 3;
-
         // 적 부대 하나를 만든다. 병사 모델을 진형 슬롯 자리에 세우고 부대에 넘긴다. 적은 +z(아군 쪽)를 본다.
-        Squad SpawnEnemySquad(Vector3 center, float departDelay)
+        Squad SpawnEnemySquad(EnemyWave wave, Vector2 at)
         {
-            var offsets = SquadFormation.Offsets(EnemySquadSize, EnemyColumns);
+            var center = new Vector3(at.x, 0f, at.y);
+            var offsets = SquadFormation.Offsets(wave.squadSize, wave.columns);
             var models = new List<GameObject>();
             foreach (var o in offsets)
             {
@@ -272,35 +269,18 @@ namespace SalsuPrototype
                 go.transform.position = new Vector3(x, LowPolyTerrain.Height(x, z), z);
                 models.Add(go);
             }
-            var squad = Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(suiSoldierClass), center, 0f, EnemyColumns, models);
+            var squad = Squad.Create(SquadsRoot, Team.Sui, UnitStats.Get(wave.unitClass), center, 0f, wave.columns, models);
             // 적군은 모두 공격형이다. 조건을 기다리는 부대는 없고, 물결마다 정한 시각에 출발한다 (2026-12-08 사용자 결정).
             // 준비 단계에는 출발하지 않는다. 출발 시각은 StartBattle에서 정한다.
             squad.aggressive = true;
             squad.departAt = float.PositiveInfinity;
             if (defeatRules.protect == ProtectType.DefenseLine) squad.marchZ = defeatRules.lineZ;   // 공격할 아군이 안 보이면 방어선으로
-            departDelays.Add(new KeyValuePair<Squad, float>(squad, departDelay));
+            departDelays.Add(new KeyValuePair<Squad, float>(squad, wave.departDelay));
             squad.OnMemberSweptAway = _ => sweptCount++;
             enemyTotal += squad.members.Count;
             allSquads.Add(squad);
             squad.floorY = wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
             return squad;
-        }
-
-        // 건너편 뒤쪽 줄 = 2진. 준비 단계부터 보이고, 전투 시작 뒤 secondWaveDelay초에 출발한다.
-        void SpawnFarBankEnemies()
-        {
-            foreach (float sx in farBankSquadX) wading.Add(SpawnEnemySquad(new Vector3(sx + 0.45f, 0f, -3.55f), secondWaveDelay));
-        }
-
-        // 건너편 강가 앞줄 = 1진. 출발하면 멈추지 않고 가장 가까운 아군에게 강을 건너온다 (적군은 공격형, 2026-11-29 사용자 결정).
-        // 강에 있는 몇 초 사이에 둑을 무너뜨려야 휩쓸 수 있다.
-        void SpawnWadingEnemies()
-        {
-            foreach (float sx in wadingSquadX)
-            {
-                float x = sx + 0.45f;
-                wading.Add(SpawnEnemySquad(new Vector3(x, 0f, LowPolyTerrain.RiverCenter(x) - 2.6f), firstWaveDelay));
-            }
         }
 
         // ---------- 진행 ----------
@@ -332,14 +312,17 @@ namespace SalsuPrototype
             battleStart = Time.time;
             alliesTotal = allSquads.FindAll(s => s.team == Team.Goguryeo).Count;
             phase = Phase.Crossing;
-            startMessage = message = dam.IsBuilt
+            startMessage = message = CanBreakDam
                 ? "적이 무리를 지어 차례로 강을 건너와요. 강에 가장 많이 들어왔을 때 둑을 무너뜨리세요."
                 : "둑 없이 시작했어요. 수공을 쓸 수 없어요.";
         }
 
+        // 둑이 있고, 이 스테이지에 "둑 무너뜨리기" 명령이 있어야 쓸 수 있다.
+        bool CanBreakDam => dam.IsBuilt && breakDam != null;
+
         public void BreakDam()
         {
-            if (phase != Phase.Crossing || !dam.IsBuilt) return;
+            if (phase != Phase.Crossing || !CanBreakDam) return;
             dam.Break();
             phase = Phase.Flooding;
             int inRiver = 0;
@@ -373,7 +356,7 @@ namespace SalsuPrototype
             {
                 // 적이 강을 지나가는 동안 둑 타이밍을 알려 준다.
                 // "지금이에요"는 출발 전 물결까지 살아 있는 적 부대가 모두 강 안일 때만 (물결이 겹칠 때) 나온다.
-                if (dam.IsBuilt)
+                if (CanBreakDam)
                 {
                     bool allIn = wading.Exists(InRiver) && wading.TrueForAll(s => !s.IsAlive || InRiver(s));
                     bool crossed = wading.Exists(s => s.IsAlive && s.position.z > LowPolyTerrain.RiverCenter(s.position.x) + LowPolyTerrain.RiverHalfWidth);
@@ -545,7 +528,7 @@ namespace SalsuPrototype
                 big = new GUIStyle(GUI.skin.label) { fontSize = 40, alignment = TextAnchor.MiddleCenter };
             }
 
-            GUI.Label(new Rect(16, 12, 600, 30), Reproduced ? $"스테이지 5 · {history.battleName} ({history.year})" : "스테이지 5 · ???", label);
+            GUI.Label(new Rect(16, 12, 600, 30), $"스테이지 {stage.stageNumber} · " + (Reproduced ? $"{history.battleName} ({history.year})" : "???"), label);
             GUI.Label(new Rect(16, 40, 900, 26), "오른쪽 드래그: 회전 · 휠: 확대 · WASD: 이동", label);
 
             if (phase == Phase.Preparation) DrawPreparationUI();
@@ -591,9 +574,9 @@ namespace SalsuPrototype
             GUI.Box(new Rect(16, Screen.height - 150, Screen.width - 32, 60), message + statusTail, box);
 
             float bw = 260, by = Screen.height - 76;
-            if (phase == Phase.Crossing && dam.IsBuilt)
+            if (phase == Phase.Crossing && CanBreakDam)
             {
-                if (GUI.Button(new Rect(Screen.width * 0.5f - bw - 8, by, bw, 56), "둑 무너뜨리기 (Space)", selected)) BreakDam();
+                if (GUI.Button(new Rect(Screen.width * 0.5f - bw - 8, by, bw, 56), breakDam.displayName + " (Space)", selected)) BreakDam();
             }
             if (phase != Phase.Defeat && GUI.Button(new Rect(Screen.width * 0.5f + 8, by, bw, 56), "처음부터", button))   // 패배 화면에는 같은 버튼이 따로 있다
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

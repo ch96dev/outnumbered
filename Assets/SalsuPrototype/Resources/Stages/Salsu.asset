@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 505fabea1d8396e4bb2f88ad0b94c57e, type: 3}
+  m_Name: Salsu
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StageDefinition
+  stageNumber: 5
+  terrain:
+    sizeX: 40
+    sizeZ: 26
+    bumpHeight: 0.15
+    noiseHeight: 0.12
+    riverBend: 0.7
+    riverBendFrequency: 0.3
+    riverHalfWidth: 1.7
+    riverDepth: 0.85
+    enemyHillZ: -4.5
+    enemyHillLength: 5
+    enemyHillSlope: 0.45
+    allyHillZ: 9
+    allyHillSlope: 0.2
+  zones:
+    bankMinZ: 2
+    bankMaxZ: 10
+    minRiverDistance: 2
+    maxHeight: 1
+    maxSlope: 0.35
+    riverCellHalfWidth: 1.9
+    forests:
+    - minX: 4.5
+      maxX: 11.5
+      minZ: 3.8
+      maxZ: 8.5
+    - minX: -11.5
+      maxX: -6.5
+      minZ: 3.3
+      maxZ: 8
+  waves:
+  - unitClass: 0
+    departDelay: 0
+    squads:
+    - {x: -2.75, y: -3.1141834}
+    - {x: -0.15, y: -2.6314893}
+    - {x: 2.45, y: -2.130589}
+    squadSize: 9
+    columns: 3
+  - unitClass: 0
+    departDelay: 8
+    squads:
+    - {x: -4.55, y: -3.55}
+    - {x: 0.45, y: -3.55}
+    - {x: 5.45, y: -3.55}
+    squadSize: 9
+    columns: 3
+  gold: 300
+  placeables: 000000000100000002000000030000000400000005000000
+  commands:
+  - type: 0
+    displayName: "\uB451 \uBB34\uB108\uB728\uB9AC\uAE30"
+  defeat:
+    protect: 1
+    lineZ: 9
+    lineSquads: 3
+    timeLimit: 360
+  unitOverrides:
+  - unitClass: 2
+    field: 1
+    value: 3
+  structureOverrides:
+  - structure: 1
+    field: 1
+    value: 30
+  briefing: "\uC801 30\uB9CC \uB300\uAD70\uC774 \uAC15\uC744 \uAC74\uB108 \uB0A8\uD558\uD558\uB824
+    \uD55C\uB2E4. \uC544\uAD70\uC740 \uC18C\uC218. \uC801\uC744 \uAC15 \uAC74\uB108\uC5D0\uC11C
+    \uB9C9\uC544\uB77C."
+  hints:
+  - "\uC801\uC740 \uC774 \uAC15\uC744 \uC595\uB2E4\uACE0 \uBBFF\uACE0 \uAC74\uB10C\uB2E4."
+  - "7\uC138\uAE30 \uCD08, \uD55C\uBC18\uB3C4 \uBD81\uBD80"
+  - "\uC0C1\uB958\uC5D0 \uB451\uC744 \uC313\uACE0, \uC801\uC774 \uAC15 \uD55C\uAC00\uC6B4\uB370
+    \uC654\uC744 \uB54C \uBB34\uB108\uB728\uB824\uB77C."
+  history:
+    sweptRatio: 0.5
+    battleName: "\uC0B4\uC218\uB300\uCCA9"
+    year: 612
+    lines:
+    - label: 0
+      text: "\u300E\uC0BC\uAD6D\uC0AC\uAE30\u300F\xB7\u300E\uC218\uC11C\u300F\uC5D0\uB294
+        \uC218\uB098\uB77C \uBCC4\uB3D9\uB300 30\uB9CC 5\uCC9C \uBA85 \uC911 2,700\uBA85\uB9CC
+        \uC0B4\uC544 \uB3CC\uC544\uAC14\uB2E4\uACE0 \uB098\uC635\uB2C8\uB2E4."
+      source: "\u300E\uC0BC\uAD6D\uC0AC\uAE30\u300F, \u300E\uC218\uC11C\u300F"
+    - label: 1
+      text: "\uB451\uC744 \uD130\uB728\uB838\uB2E4\uB294 \uC774\uC57C\uAE30\uB294
+        \uD6C4\uB300\uC758 \uC804\uC2B9\uC774\uBA70 \u300E\uC0BC\uAD6D\uC0AC\uAE30\u300F\uC5D0\uB294
+        \uB098\uC624\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."
+      source: 
+    estimates:
+    - subject: "\uC218\uB098\uB77C \uBCC4\uB3D9\uB300 \uBCD1\uB825"
+      recorded: "30\uB9CC 5\uCC9C"
+      range: "\uC218\uB9CC~10\uB9CC"

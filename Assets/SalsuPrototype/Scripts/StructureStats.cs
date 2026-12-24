@@ -6,6 +6,9 @@ namespace SalsuPrototype
     // 재료·파기가 모양을 이루면 되는 구조물 (GDD 기본 4종). None은 아직 구조물이 아닌 칸(재료 더미, 판 구덩이).
     public enum StructureType { None, Palisade, Stakes, Trench, Dam }
 
+    // 스테이지가 덮어쓸 수 있는 구조물 수치 (StageDefinition.structureOverrides)
+    public enum StructureStatField { MinCells, HealthPerCell, InfantryMove, CavalryMove, CavalryChargeDamage }
+
     // 구조물 하나의 규칙 수치. 칸 단위 값이다. 효과(막기·감속·기병 피해)는 부대 이동·전투(M1 Squad·상태 머신)에서 쓴다.
     // 에셋은 Resources/StructureStats/{종류}.asset. 둑은 기믹 장치라 수치가 없다.
     // 수치는 모두 임시값이다.
@@ -38,10 +41,18 @@ namespace SalsuPrototype
         public float cavalryChargeDamage;
 
         static readonly Dictionary<StructureType, StructureStats> cache = new Dictionary<StructureType, StructureStats>();
+        static StructureStatOverride[] overrides = System.Array.Empty<StructureStatOverride>();
 
         public static readonly StructureType[] WithStats = { StructureType.Palisade, StructureType.Stakes, StructureType.Trench };
 
-        // 구조물 수치. 에셋이 없으면 코드 기본값을 쓰고 한 번 경고한다.
+        // 지금 스테이지에서 바꾸는 수치 (StageDefinition.Activate). 앞 스테이지에서 바꾼 값은 남지 않는다.
+        public static void UseOverrides(StructureStatOverride[] stageOverrides)
+        {
+            overrides = stageOverrides ?? System.Array.Empty<StructureStatOverride>();
+            cache.Clear();
+        }
+
+        // 지금 스테이지의 구조물 수치. 에셋이 없으면 코드 기본값을 쓰고 한 번 경고한다.
         public static StructureStats Get(StructureType type)
         {
             if (cache.TryGetValue(type, out var stats) && stats != null) return stats;
@@ -51,8 +62,26 @@ namespace SalsuPrototype
                 Debug.LogWarning($"[StructureStats] Resources/{ResourceFolder}/{type}.asset 이 없어 코드 기본값을 씁니다. 메뉴 Outnumbered > 전투 데이터 에셋 만들기");
                 stats = CreateDefault(type);
             }
+            // 덮어쓸 값이 있으면 복사본에 넣는다. 에셋은 모든 스테이지가 함께 쓰므로 고치지 않는다.
+            if (System.Array.Exists(overrides, o => o.structure == type))
+            {
+                stats = Instantiate(stats);
+                foreach (var o in overrides) if (o.structure == type) stats.Apply(o);
+            }
             cache[type] = stats;
             return stats;
+        }
+
+        void Apply(StructureStatOverride o)
+        {
+            switch (o.field)
+            {
+                case StructureStatField.MinCells: minCells = Mathf.RoundToInt(o.value); break;
+                case StructureStatField.HealthPerCell: healthPerCell = o.value; break;
+                case StructureStatField.InfantryMove: infantryMove = o.value; break;
+                case StructureStatField.CavalryMove: cavalryMove = o.value; break;
+                case StructureStatField.CavalryChargeDamage: cavalryChargeDamage = o.value; break;
+            }
         }
 
         // 기본값 (임시). GDD 구조물 표:
