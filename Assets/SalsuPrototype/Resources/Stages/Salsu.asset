@@ -22,6 +22,8 @@ MonoBehaviour:
     riverBendFrequency: 0.3
     riverHalfWidth: 1.7
     riverDepth: 0.85
+    waterLevel: -0.25
+    wadingY: -0.5
     enemyHillZ: -4.5
     enemyHillLength: 5
     enemyHillSlope: 0.45
@@ -43,6 +45,69 @@ MonoBehaviour:
       maxX: -6.5
       minZ: 3.3
       maxZ: 8
+  scenery:
+    mountains:
+    - count: 15
+      startX: -20
+      spacing: 2.9
+      minZ: -12.4
+      maxZ: -10.6
+    trees:
+    - from: {x: 5, y: 4}
+      to: {x: 11, y: 7.5}
+      count: 22
+      seed: {x: 7, y: 8}
+    - from: {x: -11, y: 3.5}
+      to: {x: -7, y: 7}
+      count: 14
+      seed: {x: 9, y: 5}
+    - from: {x: -18, y: -4.2}
+      to: {x: 18, y: -5.4}
+      count: 16
+      seed: {x: 11, y: 12}
+    - from: {x: -19, y: 10.6}
+      to: {x: 19, y: 12.6}
+      count: 18
+      seed: {x: 13, y: 14}
+    flags:
+    - team: 0
+      position: {x: -3, y: 3.6}
+    - team: 0
+      position: {x: 3.5, y: 3.4}
+    - team: 1
+      position: {x: -5, y: -3.6}
+    - team: 1
+      position: {x: 4, y: -3.4}
+  view:
+    pivot: {x: 0.5, y: -0.3, z: 4}
+    yaw: 5
+    pitch: 60
+    distance: 24.75
+    minDistance: 6
+    maxDistance: 34
+    panLimit: {x: 18, y: 11}
+  ally:
+    bodyColor:
+      serializedVersion: 2
+      rgba: 4285898269
+    helmetColor:
+      serializedVersion: 2
+      rgba: 4280953900
+    flagColor:
+      serializedVersion: 2
+      rgba: 4283854351
+    prefabs: []
+  enemy:
+    bodyColor:
+      serializedVersion: 2
+      rgba: 4281359064
+    helmetColor:
+      serializedVersion: 2
+      rgba: 4280106137
+    flagColor:
+      serializedVersion: 2
+      rgba: 4281150883
+    prefabs: []
   waves:
   - unitClass: 0
     departDelay: 0
@@ -68,9 +133,40 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 566e5063140ef0549a98c3d80c0d1f67, type: 2}
   - {fileID: 11400000, guid: f1c07a6ce3e0c4c4eb42908e9dd2a4e5, type: 2}
   - {fileID: 11400000, guid: b9b33dd6c57be9b48ba8c89f2f85cddc, type: 2}
+  defaultLayout:
+  - item: {fileID: 11400000, guid: 50e90e07dbad21f42ae11484b013d97b, type: 2}
+    squads: []
+    riverLines:
+    - -8.25
+  - item: {fileID: 11400000, guid: 98b899292d4d5284faa16b51fd25843c, type: 2}
+    squads:
+    - {x: -1.5, y: 3.5}
+    - {x: -0.5, y: 3.5}
+    - {x: 0.5, y: 3.5}
+    - {x: 1.5, y: 3.5}
+    - {x: 2.5, y: 3.5}
+    riverLines: []
+  - item: {fileID: 11400000, guid: a347f7453773ebc4a9479f35db756cdd, type: 2}
+    squads:
+    - {x: 7.5, y: 5.5}
+    - {x: 8.5, y: 5.5}
+    - {x: 7.5, y: 6.5}
+    - {x: 8.5, y: 6.5}
+    riverLines: []
   commands:
   - type: 0
     displayName: "\uB451 \uBB34\uB108\uB728\uB9AC\uAE30"
+  flood:
+    duration: 15
+    frontSpeed: 4.5
+    rise: 0.22
+    riseDuration: 1.5
+    holdRangeMargin: 0.5
+    minHoldZ: -9
+    ambushTriggerDistance: 2
+    ambushBankDistance: 2.1
+    ambushRowGap: 0.9
+    sweptMessageDelay: 3.2
   defeat:
     protect: 1
     lineZ: 9

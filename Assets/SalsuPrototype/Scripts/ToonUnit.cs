@@ -4,7 +4,7 @@ namespace SalsuPrototype
 {
     // 병사 모델 하나 (표현 계층). 실제 병사 10~20명을 표현한다.
     // 위치·이동·전투는 부대(Squad)가 계산하고, 병사는 자기 진형 슬롯을 따라갈 뿐이다.
-    // 머리가 큰 블록형 병사를 기본 도형으로 조립한다. 실제 에셋을 쓰려면 StageDirector의 프리팹 슬롯에 넣으면
+    // 머리가 큰 블록형 병사를 기본 도형으로 조립한다. 실제 에셋을 쓰려면 스테이지의 ArmyLook.prefabs에 병종별로 넣으면
     // 이 도형 대신 프리팹이 생성되고, 동작(따라가기, 휩쓸림)은 그대로 적용된다.
     public class ToonUnit : MonoBehaviour
     {
@@ -98,19 +98,19 @@ namespace SalsuPrototype
 
         // ---------- 기본 도형 병사 만들기 ----------
 
-        public static GameObject BuildPlaceholder(Team team, bool archer)
+        // 궁병은 활, 나머지 병종은 모두 창을 든 모양이다 (병종별 모양은 에셋 교체 때).
+        public static GameObject BuildPlaceholder(ArmyLook look, UnitClass unitClass)
         {
-            uint body = team == Team.Sui ? 0xD85A30u : 0x1D9E75u;
-            uint helmet = team == Team.Sui ? 0x993C1Du : 0x2C2C2Au;
+            uint body = ArmyLook.Hex(look.bodyColor), helmet = ArmyLook.Hex(look.helmetColor);
 
-            var root = new GameObject(team == Team.Sui ? "Sui_Soldier" : (archer ? "Goguryeo_Archer" : "Goguryeo_Spearman"));
+            var root = new GameObject($"Soldier_{unitClass}");
             Part(root, PrimitiveType.Cube, new Vector3(0, 0.07f, 0), new Vector3(0.26f, 0.14f, 0.16f), 0x4A3A2A);
             Part(root, PrimitiveType.Cube, new Vector3(0, 0.30f, 0), new Vector3(0.30f, 0.32f, 0.20f), body);
             Part(root, PrimitiveType.Sphere, new Vector3(0, 0.60f, 0), Vector3.one * 0.30f, 0xF5C9A8);
             Part(root, PrimitiveType.Cylinder, new Vector3(0, 0.75f, 0), new Vector3(0.36f, 0.04f, 0.36f), helmet);
             Part(root, PrimitiveType.Cube, new Vector3(0, 0.80f, 0), new Vector3(0.14f, 0.08f, 0.14f), helmet);
 
-            if (archer)
+            if (unitClass == UnitClass.Archer)
             {
                 var bow = Part(root, PrimitiveType.Cube, new Vector3(0.2f, 0.42f, 0), new Vector3(0.03f, 0.42f, 0.04f), 0x6B4A2A);
                 bow.transform.localRotation = Quaternion.Euler(0, 0, 8f);

@@ -7,7 +7,7 @@
 
 - **설명과 대화(작업 중 진행 메시지, 마지막의 다음 단계 상자(요약·질문·버튼), 캡처 파일 설명 등 채팅으로 하는 모든 메시지)는 한국어로 한다.** 코드 주석도 한국어로 쓴다. 식별자(클래스, 메서드, 변수)는 영어.
 - 에셋은 **아직 구매하지 않았다.** 모든 그래픽은 코드로 만든 플레이스홀더다. 에셋이 있다고 가정한 코드를 쓰지 말 것.
-  나중에 교체할 수 있도록 프리팹 슬롯(예: `SalsuStageDirector.suiSoldierPrefab`)을 열어 두는 방식은 유지한다.
+  나중에 교체할 수 있도록 프리팹 슬롯(예: 스테이지 에셋의 `StageDefinition.ally.prefabs`)을 열어 두는 방식은 유지한다.
 - **진행 상황은 `Docs/ROADMAP.md` 한 곳에서만 관리한다.** 작업을 시작하기 전에 로드맵을 읽고,
   한 번에 하나의 항목만 진행하고, 끝나면 체크박스와 메모를 갱신한다. 이 파일에는 진행 상황을 적지 않는다.
 - **기획은 사용자와 같이 정한다.** `Docs/GDD.md`의 표시를 따른다.
@@ -24,7 +24,7 @@
 ## 실행 방법
 
 1. 이 폴더를 Unity 6000.3.29f1(6.3 LTS)로 연다. 프로젝트 루트가 이 폴더다.
-2. `Assets/Scenes/Salsu.unity`를 열고 Play. (StageDirector 오브젝트에 `SalsuStageDirector`가 붙어 있고,
+2. `Assets/Scenes/Salsu.unity`를 열고 Play. (StageDirector 오브젝트에 `StageDirector` 컴포넌트가 붙어 있고,
    "처음부터" 버튼이 씬을 다시 불러오기 때문에 Scene List에도 등록돼 있다.)
 3. CLI로 에디터를 조작할 때는 `unity status` / `unity command` (`com.unity.pipeline` 패키지)를 쓴다.
 
@@ -36,7 +36,7 @@
 아래는 파일이 바뀌어도 지켜야 하는 규칙이다.
 
 - 스크립트는 `Assets/SalsuPrototype/Scripts`에 있고, namespace는 `SalsuPrototype`이다.
-- 진입점은 `SalsuStageDirector` 하나다. 씬에 미리 놓는 오브젝트 없이 모든 것을 코드로 만든다.
+- 진입점은 `StageDirector` 하나다. 씬에 미리 놓는 오브젝트 없이 모든 것을 코드로 만든다.
 - 위치 계산의 기준은 `LowPolyTerrain.Height(x, z)`(지형 높이)와 `LowPolyTerrain.RiverCenter(x)`(강 중심선)이다.
   유닛, 구조물, 격자를 놓을 때 높이를 따로 계산하지 말고 이 두 함수를 쓴다.
 - 이미 있는 공용 도구를 새로 만들지 않는다.

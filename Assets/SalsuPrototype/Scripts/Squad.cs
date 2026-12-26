@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    public enum Team { Goguryeo, Sui }
+    // 편. 어느 나라 군대인지는 스테이지가 정한다 (StageDefinition.ally·enemy)
+    public enum Team { Ally, Enemy }
 
     // 부대 상태.
     // - 명령(스테이지 연출): Advancing(목표로 걷기) → Wading(강 한가운데서 대기), Charging(복병 돌격), Swept(홍수에 휩쓸림)

@@ -23,6 +23,10 @@ namespace SalsuPrototype
         public float riverBendFrequency = 0.3f;
         public float riverHalfWidth = 1.7f;
         public float riverDepth = 0.85f;
+        [Tooltip("평소 수면 높이")]
+        public float waterLevel = -0.25f;
+        [Tooltip("물속에서 병사 모델이 서는 가장 낮은 높이. 강바닥까지 내려가면 너무 깊이 잠긴다")]
+        public float wadingY = -0.5f;
 
         [Header("적 쪽 언덕 (이 z보다 뒤로 가면 오르다가 고원이 된다)")]
         public float enemyHillZ = -4.5f;

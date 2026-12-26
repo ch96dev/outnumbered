@@ -34,16 +34,21 @@ namespace SalsuPrototype
         public void UseStage(StageDefinition stage)
         {
             gold = stage.gold;
+            defaultLayout = stage.defaultLayout;
+            canBreakDam = stage.FindCommand(TacticalCommandType.BreakDam) != null;
             catalog = new List<PlaceableDef>(stage.placeables);
             if (catalog.RemoveAll(d => d == null) > 0)
                 Debug.LogWarning($"[PlacementController] 스테이지 {stage.name}의 배치 항목에 빈 칸이 있어 건너뜁니다.");
         }
 
+        DefaultPlacement[] defaultLayout = Array.Empty<DefaultPlacement>();
+        bool canBreakDam;   // 이 스테이지에 둑 무너뜨리기 명령이 있는지 (안내 문구용)
+
         public int SelectedIndex { get; private set; }
         public int Spent { get; private set; }
         public int Remaining => gold - Spent;
         // 마우스 아래 자리 설명. 둑이 생기거나 없어진 직후 등에는 잠깐 그 안내를 대신 보여 준다.
-        public string Hint => Time.unscaledTime < noticeUntil ? notice : hint;
+        public string Hint => noticeLeft > 0f ? notice : hint;
         public bool Active { get; private set; }
         public IEnumerable<Placement> Placements => placements;
         public bool HasDam => dam.IsBuilt;
@@ -52,13 +57,13 @@ namespace SalsuPrototype
         PlacementLayout layout;
         Dam dam;
         RiverWater water;
-        Func<Team, bool, GameObject> modelFactory;
+        Func<Team, UnitClass, GameObject> modelFactory;
         Func<Vector2, bool> pointerOverUI;
         Collider terrainCollider;
 
         string hint = "";
         string notice = "";
-        float noticeUntil;
+        float noticeLeft;   // 안내를 더 보여 줄 시간 (초)
         float facing = PlacementLayout.DefaultYaw;           // 다음에 놓을 부대의 방향
         int columns = SquadFormation.DefaultColumns;          // 다음에 놓을 부대의 폭
         int? damColumn;                                       // 둑이 된 격자 열
@@ -75,7 +80,7 @@ namespace SalsuPrototype
         int previewIndex = -1;
         int previewColumns = -1;
 
-        public void Init(PlacementLayout placementLayout, Dam d, RiverWater w, Collider terrain, Func<Team, bool, GameObject> factory, Func<Vector2, bool> overUI)
+        public void Init(PlacementLayout placementLayout, Dam d, RiverWater w, Collider terrain, Func<Team, UnitClass, GameObject> factory, Func<Vector2, bool> overUI)
         {
             layout = placementLayout;
             terrainCollider = terrain;
@@ -104,10 +109,10 @@ namespace SalsuPrototype
             }
         }
 
-        void Notify(string message)
+        void Notify(string message, float seconds = 3f)
         {
             notice = message;
-            noticeUntil = Time.unscaledTime + 3f;
+            noticeLeft = seconds;
         }
 
         // 부대 자리에 방향·폭을 넣고 구역을 다시 잰다.
@@ -120,6 +125,8 @@ namespace SalsuPrototype
 
         void Update()
         {
+            // 게임을 켜는 동안처럼 오래 멈춘 프레임에 안내가 다 지나가 버리지 않게, 한 프레임은 0.1초까지만 센다.
+            noticeLeft -= Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (!Active) return;
 
             for (int i = 0; i < catalog.Count && i < 9; i++)
@@ -224,7 +231,7 @@ namespace SalsuPrototype
             }
             if (slot.zone == CellZone.Forest)
                 return def.IsAmbushIn(slot.zone)
-                    ? $"숲에 둔 {def.displayName}은(는) 복병이 돼요. 물이 쏟아지면 돌격합니다"
+                    ? $"숲에 둔 {def.displayName}은(는) 복병이 돼요. {(canBreakDam ? "물이 쏟아지면 돌격합니다" : "적이 가까이 오면 드러나 싸웁니다")}"
                     : $"숲에 둔 {def.displayName}은(는) 복병이 되지 않아요 (숲에 숨는 건 창병·검병 같은 보병). 숲에서는 피해를 조금 덜 받아요";
             return $"{def.displayName} · 금 {def.cost} · 방향 {PlacementLayout.DirectionName(slot.yaw)} (R) · 폭 {SquadFormation.WidthName(slot.Columns)} (F) · 드래그로 여러 부대";
         }
@@ -303,7 +310,7 @@ namespace SalsuPrototype
             if (slot.zone == CellZone.River)
             {
                 // 강바닥에서 물 위까지 쌓인 재료
-                float bottom = c.y - 0.05f, top = Mathf.Max(water != null ? water.baseLevel + 0.3f : 0.05f, c.y + 0.2f);
+                float bottom = c.y - 0.05f, top = Mathf.Max(LowPolyTerrain.WaterLevel + 0.3f, c.y + 0.2f);
                 Block(root, new Vector3(c.x, (bottom + top) * 0.5f, c.z), new Vector3(cell * 0.88f, top - bottom, cell * 0.88f), Quaternion.identity, def.ColorHex);
                 return root;
             }
@@ -418,7 +425,7 @@ namespace SalsuPrototype
             {
                 dam.damX = layout.ColumnCenterX(found.Value);
                 dam.Build(water);
-                Notify("둑이 완성됐어요! 전투 중에 Space로 무너뜨릴 수 있어요");
+                Notify(canBreakDam ? "둑이 완성됐어요! 전투 중에 Space로 무너뜨릴 수 있어요" : "둑이 완성됐어요!");
             }
             else if (had)
             {
@@ -462,8 +469,7 @@ namespace SalsuPrototype
             }
             else
             {
-                bool archer = def.unitClass == UnitClass.Archer;
-                for (int i = 0; i < SquadFormation.Size; i++) p.models.Add(modelFactory(Team.Goguryeo, archer));
+                for (int i = 0; i < SquadFormation.Size; i++) p.models.Add(modelFactory(Team.Ally, def.unitClass));
                 p.arrow = CreateArrow(transform);
                 p.arrow.SetActive(Active);
                 PoseSquad(p);
@@ -472,13 +478,6 @@ namespace SalsuPrototype
             Spent += def.cost;
             if (p.IsStructure) RefreshStructures();
             return true;
-        }
-
-        // 월드 위치에 부대를 배치한다(기본 배치용). 기본 방향·폭으로 놓는다. 이 스테이지에 없는 병종이면 놓지 않는다.
-        bool TryPlaceSquad(UnitClass unitClass, Vector3 worldPoint)
-        {
-            int i = catalog.FindIndex(d => d.IsSquad && d.unitClass == unitClass);
-            return i >= 0 && layout.TrySnap(worldPoint, false, out var slot) && TryPlace(i, slot);
         }
 
         public void Remove(Placement p)
@@ -495,20 +494,59 @@ namespace SalsuPrototype
             foreach (var p in new List<Placement>(placements)) Remove(p);
         }
 
-        // 버튼 한 번으로 시험해 볼 수 있는 기본 배치: 상류 x = -8.25 줄을 흙으로 막고, 강가에 궁병, 숲에 창병.
+        // 버튼 한 번으로 시험해 볼 수 있는 배치 (StageDefinition.defaultLayout). 이 스테이지에서 쓸 수 없는 항목은 건너뛴다.
         public void ApplyDefaultLayout()
         {
             ClearAll();
-            int earth = catalog.FindIndex(d => d.kind == PlaceableKind.Earth);
-            foreach (var c in layout.RiverCellsInColumn(layout.ColumnOf(-8.25f)))
-                if (earth >= 0) TryPlace(earth, new PlacementSlot { position = OnGround(layout.CellCenter(c)), zone = CellZone.River, key = c, onGrid = true, yaw = PlacementLayout.DefaultYaw });
-            foreach (float x in new[] { -1.5f, -0.5f, 0.5f, 1.5f, 2.5f })
-                TryPlaceSquad(UnitClass.Archer, new Vector3(x, 0f, 3.5f));
-            foreach (var pos in new[] { new Vector3(7.5f, 0, 5.5f), new Vector3(8.5f, 0, 5.5f), new Vector3(7.5f, 0, 6.5f), new Vector3(8.5f, 0, 6.5f) })
-                TryPlaceSquad(UnitClass.Spearman, pos);
+            foreach (var d in defaultLayout)
+            {
+                int i = catalog.IndexOf(d.item);
+                if (i < 0) continue;
+                foreach (float x in d.riverLines)
+                    foreach (var c in layout.RiverCellsInColumn(layout.ColumnOf(x)))
+                        TryPlace(i, new PlacementSlot { position = OnGround(layout.CellCenter(c)), zone = CellZone.River, key = c, onGrid = true, yaw = PlacementLayout.DefaultYaw });
+                foreach (var p in d.squads)
+                    if (layout.TrySnap(new Vector3(p.x, 0f, p.y), false, out var slot)) TryPlace(i, slot);
+            }
         }
 
         static Vector3 OnGround(Vector3 p) => new Vector3(p.x, LowPolyTerrain.Height(p.x, p.z), p.z);
+
+        // ---------- 배치 기록 ----------
+
+        // 지금 배치를 놓은 순서 그대로 적는다.
+        public PlacementRecord Capture()
+        {
+            var record = new PlacementRecord();
+            foreach (var p in placements)
+                record.items.Add(new PlacementRecord.Item
+                {
+                    item = p.def.name, x = p.slot.position.x, z = p.slot.position.z,
+                    yaw = p.slot.yaw, columns = p.slot.Columns, cell = p.slot.key,
+                });
+            return record;
+        }
+
+        // 적어 둔 배치를 다시 놓는다. 금도 그만큼 쓴 상태가 된다.
+        // 그 사이 스테이지 데이터(항목·비용·구역)가 바뀌어 놓을 수 없는 것은 빼고 알려 준다.
+        public void Restore(PlacementRecord record)
+        {
+            ClearAll();
+            int skipped = 0;
+            foreach (var it in record.items)
+            {
+                int i = catalog.FindIndex(d => d.name == it.item);
+                if (i < 0) { skipped++; continue; }
+                bool structure = catalog[i].IsStructure;
+                var point = structure ? layout.CellCenter(it.cell) : new Vector3(it.x, 0f, it.z);
+                if (!layout.TrySnap(point, structure, out var slot)) { skipped++; continue; }
+                if (!structure) slot = Shape(slot, it.yaw, SquadFormation.ValidColumns(it.columns));
+                if (!TryPlace(i, slot)) skipped++;
+            }
+            if (record.items.Count > 0)
+                Notify(skipped == 0 ? "지난번 배치를 그대로 불러왔어요. 고쳐서 다시 시작하세요"
+                    : $"지난번 배치를 불러왔어요. 지금은 놓을 수 없는 {skipped}개는 뺐어요", 5f);
+        }
 
         // ---------- 미리보기 ----------
 
@@ -525,7 +563,7 @@ namespace SalsuPrototype
                 preview = new GameObject("PlacementPreview");
                 foreach (var o in SquadFormation.Offsets(slot.Columns))
                 {
-                    var m = modelFactory(Team.Goguryeo, def.unitClass == UnitClass.Archer);
+                    var m = modelFactory(Team.Ally, def.unitClass);
                     m.transform.SetParent(preview.transform, false);
                     m.transform.localPosition = o;
                     m.transform.localRotation = Quaternion.identity;

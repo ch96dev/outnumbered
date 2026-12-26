@@ -36,7 +36,7 @@ namespace SalsuPrototype
         public float maxSlope = 0.35f;
         // 강 중심선에서 이 거리 안의 칸이 "강 칸"이다. 강 폭 절반(1.7)보다 조금 넓게 잡아 물가까지 덮는다.
         public float riverCellHalfWidth = 1.9f;
-        // 숲. 여기 맞춘 나무 장식은 아직 SalsuStageDirector에 따로 적혀 있다 (ROADMAP M2 StageDirector 일반화).
+        // 숲. 나무는 따로 심는다 (StageScenery.trees). 범위를 바꾸면 나무도 같이 옮긴다.
         public ForestArea[] forests = { new ForestArea(4.5f, 11.5f, 3.8f, 8.5f), new ForestArea(-11.5f, -6.5f, 3.3f, 8f) };
 
         // 부대 구역. center는 자리 가운데, samples는 자리 안의 지형 높이를 잴 점들(가장자리 포함).

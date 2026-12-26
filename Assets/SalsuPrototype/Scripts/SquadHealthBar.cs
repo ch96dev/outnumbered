@@ -26,7 +26,7 @@ namespace SalsuPrototype
             var back = CreateQuad(hb.bar.transform, "Back", BackColor);
             back.localPosition = new Vector3(-Width * 0.5f - Border, 0f, 0.01f);
             back.localScale = new Vector3(Width + Border * 2f, Thickness + Border * 2f, 1f);
-            hb.fill = CreateQuad(hb.bar.transform, "Fill", squad.team == Team.Goguryeo ? AllyColor : EnemyColor);
+            hb.fill = CreateQuad(hb.bar.transform, "Fill", squad.team == Team.Ally ? AllyColor : EnemyColor);
             hb.fill.localPosition = new Vector3(-Width * 0.5f, 0f, 0f);
             hb.bar.SetActive(false);
         }

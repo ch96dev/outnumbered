@@ -4,20 +4,15 @@ using UnityEngine;
 namespace SalsuPrototype
 {
     // 물결치는 로우폴리 수면. 강 중심선을 따라 강폭보다 조금 넓은 띠 모양으로만 만든다.
-    // StartFlood()를 부르면 수위가 오르고, 둑 위치에서 하류(+x)로 물마루가 밀려간다. floodDuration 뒤에는 물이 빠진다.
+    // StartFlood()를 부르면 수위가 오르고, 둑 위치에서 하류(+x)로 물마루가 밀려간다. FloodRules.duration 뒤에는 물이 빠진다.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public class RiverWater : MonoBehaviour
     {
-        [Header("수위")]
-        public float baseLevel = -0.25f;
-        public float floodRise = 0.22f;
-        public float riseDuration = 1.5f;
-        [Tooltip("둑이 무너진 뒤 물이 빠지기 시작할 때까지 (초). 그동안 강에 있는 부대는 휩쓸리고, 강에 새로 들어가지 못한다")]
-        public float floodDuration = 15f;   // 2026-12-08 [제안] 물결 항목
+        // 물이 빠지는 시간·물마루 속도 등. StageDirector가 스테이지의 값을 넣는다.
+        public FloodRules flood = new FloodRules();
 
         [Header("홍수 물마루")]
-        public float frontStartX = -8.5f;
-        public float frontSpeed = 4.5f; // 둑(-8.25)에서 지도 끝(20)까지 약 6.3초
+        public float frontStartX = -8.5f;   // 둑을 쌓으면 둑 위치가 된다
         public float surgeHeight = 0.18f;
         public float surgeWidth = 1.5f;
 
@@ -39,12 +34,12 @@ namespace SalsuPrototype
         // IsFlooding: 둑이 무너졌다 (그 뒤로 계속 true). FloodActive: 아직 물이 빠지지 않았다.
         public bool IsFlooding => floodStartTime >= 0f;
         public float FloodTime => IsFlooding ? Time.time - floodStartTime : 0f;
-        public bool FloodActive => IsFlooding && FloodTime < floodDuration;
-        public float FloodRemaining => FloodActive ? floodDuration - FloodTime : 0f;
-        public float Level => baseLevel + (IsFlooding
-            ? (Mathf.Clamp01(FloodTime / riseDuration) - Mathf.Clamp01((FloodTime - floodDuration) / riseDuration)) * floodRise
+        public bool FloodActive => IsFlooding && FloodTime < flood.duration;
+        public float FloodRemaining => FloodActive ? flood.duration - FloodTime : 0f;
+        public float Level => LowPolyTerrain.WaterLevel + (IsFlooding
+            ? (Mathf.Clamp01(FloodTime / flood.riseDuration) - Mathf.Clamp01((FloodTime - flood.duration) / flood.riseDuration)) * flood.rise
             : 0f);
-        public float FrontX => IsFlooding ? frontStartX + FloodTime * frontSpeed : float.NegativeInfinity;
+        public float FrontX => IsFlooding ? frontStartX + FloodTime * flood.frontSpeed : float.NegativeInfinity;
 
         void Awake()
         {
@@ -81,7 +76,7 @@ namespace SalsuPrototype
             for (int t = 0; t < tris.Length; t++) tris[t] = t;
 
             verts = (Vector3[])baseVerts.Clone();
-            mesh = new Mesh { name = "SalsuWater" };
+            mesh = new Mesh { name = "RiverWater" };
             mesh.MarkDynamic();
             mesh.vertices = verts;
             mesh.triangles = tris;

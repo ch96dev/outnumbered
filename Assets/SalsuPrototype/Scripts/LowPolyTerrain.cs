@@ -19,6 +19,7 @@ namespace SalsuPrototype
         public static int SegX => settings.SegX;
         public static int SegZ => settings.SegZ;
         public static float RiverHalfWidth => settings.riverHalfWidth;
+        public static float WaterLevel => settings.waterLevel;
 
         // 강 중심선(z) — x에 따라 완만하게 굽이친다.
         public static float RiverCenter(float x) => settings.RiverCenter(x);
@@ -86,7 +87,7 @@ namespace SalsuPrototype
                 AddTri(verts, p00, p11, p10, sand, grassA, grassB, rock);
             }
 
-            var mesh = new Mesh { name = "SalsuTerrain" };
+            var mesh = new Mesh { name = "StageTerrain" };
             mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.subMeshCount = 4;

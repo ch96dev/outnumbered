@@ -5,26 +5,49 @@ using UnityEngine.InputSystem;
 
 namespace SalsuPrototype
 {
-    // RTS식 카메라.
+    // 스테이지의 처음 카메라 시점과 움직일 수 있는 범위. 맵이 넓으면 범위만 늘린다 (GDD [확정]: 조작과 카메라는 모든 스테이지가 같다).
+    // 기본값은 살수대첩: 적 진영, 둑, 숲 복병(x≈8, z≈6), 방어선(z 9)이 모두 위아래 HUD 사이에 보이도록 맞춘 값 (1600×900 기준. 화면이 더 크면 여유가 는다)
+    [System.Serializable]
+    public class CameraView
+    {
+        public Vector3 pivot = new Vector3(0.5f, -0.3f, 4f);
+        public float yaw = 5f;
+        public float pitch = 60f;
+        public float distance = 24.75f;
+        [Tooltip("확대·축소 거리 범위")]
+        public float minDistance = 6f, maxDistance = 34f;
+        [Tooltip("보는 지점이 맵 가운데에서 벗어날 수 있는 거리 (x, z)")]
+        public Vector2 panLimit = new Vector2(18f, 11f);
+    }
+
+    // RTS식 카메라. 시점과 범위는 StageDirector가 스테이지의 CameraView로 정한다(UseView).
     // - 오른쪽 마우스 드래그: 회전 / 휠: 확대·축소 / WASD·방향키: 이동 / 화면 가장자리: 이동(옵션)
     // Input System 패키지와 기존 Input Manager 둘 다 지원한다.
     [RequireComponent(typeof(Camera))]
     public class RtsCamera : MonoBehaviour
     {
-        // 초기 시점: 적 진영, 둑, 숲 복병(x≈8, z≈6), 방어선(z 9)이 모두 위아래 HUD 사이에 보이도록 맞춘 값 (1600×900 기준. 화면이 더 크면 여유가 는다)
-        public Vector3 pivot = new Vector3(0.5f, -0.3f, 4f);
-        public float yaw = 5f;
-        public float pitch = 60f;
-        public float distance = 24.75f;
+        public Vector3 pivot;
+        public float yaw, pitch, distance;
+        public float minDistance, maxDistance;
+        public Vector2 panLimit;
 
-        public float minDistance = 6f, maxDistance = 34f;
         public float minPitch = 25f, maxPitch = 80f;
         public float rotateSpeed = 0.25f;
         public float zoomSpeed = 1.2f;
         public float panSpeed = 8f;
         public bool edgeScroll = false;
         public float edgeSize = 12f;
-        public Vector2 panLimit = new Vector2(18f, 11f);
+
+        public void UseView(CameraView view)
+        {
+            pivot = view.pivot;
+            yaw = view.yaw;
+            pitch = view.pitch;
+            distance = view.distance;
+            minDistance = view.minDistance;
+            maxDistance = view.maxDistance;
+            panLimit = view.panLimit;
+        }
 
         void LateUpdate()
         {

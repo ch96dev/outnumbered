@@ -460,16 +460,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 516c19f86380fd74e94c3eaf0db576f5, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.SalsuStageDirector
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StageDirector
   stage: {fileID: 11400000, guid: 449a74c2f9c6f6f4eb0847078e6b0348, type: 2}
-  suiSoldierPrefab: {fileID: 0}
-  goguryeoSpearmanPrefab: {fileID: 0}
-  goguryeoArcherPrefab: {fileID: 0}
-  wadingY: -0.5
-  holdRangeMargin: 0.5
-  minHoldZ: -9
-  sweptMessageDelay: 3.2
-  ambushTriggerDistance: 2
 --- !u!4 &1823835886
 Transform:
   m_ObjectHideFlags: 0

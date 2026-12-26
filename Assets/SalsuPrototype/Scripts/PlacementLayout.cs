@@ -58,6 +58,10 @@ namespace SalsuPrototype
             return ColumnOptions[(i + 1) % ColumnOptions.Length];
         }
 
+        // 고를 수 있는 폭이 아니면 기본 폭으로 (저장한 배치를 읽을 때)
+        public static int ValidColumns(int columns) =>
+            System.Array.IndexOf(ColumnOptions, columns) >= 0 ? columns : DefaultColumns;
+
         public static string WidthName(int columns) =>
             columns == 6 ? "넓게(6열)" : columns == 2 ? "좁게(2열)" : "기본(3열)";
     }
