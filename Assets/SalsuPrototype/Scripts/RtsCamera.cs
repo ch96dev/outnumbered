@@ -36,6 +36,7 @@ namespace SalsuPrototype
         public float zoomSpeed = 1.2f;
         public float panSpeed = 8f;
         public bool edgeScroll = false;
+        [System.NonSerialized] public bool locked;   // 브리핑이나 메뉴가 떠 있는 동안 조작을 받지 않는다
         public float edgeSize = 12f;
 
         public void UseView(CameraView view)
@@ -84,6 +85,13 @@ namespace SalsuPrototype
             move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
 #endif
 
+            if (locked)
+            {
+                rotating = false;
+                scroll = 0f;
+                move = Vector2.zero;
+            }
+
             if (rotating)
             {
                 yaw += mouseDelta.x * rotateSpeed;
@@ -92,7 +100,7 @@ namespace SalsuPrototype
 
             distance = Mathf.Clamp(distance - scroll * zoomSpeed, minDistance, maxDistance);
 
-            if (edgeScroll && !rotating)
+            if (edgeScroll && !rotating && !locked)
             {
                 if (mousePos.x < edgeSize) move.x -= 1;
                 if (mousePos.x > Screen.width - edgeSize) move.x += 1;

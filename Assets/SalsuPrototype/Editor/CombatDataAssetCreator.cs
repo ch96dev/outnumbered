@@ -10,7 +10,7 @@ namespace SalsuPrototype.EditorTools
     // - 상성·지형 보정: Resources/CombatRules.asset
     // - 구조물 수치: Resources/StructureStats/{종류}.asset (목책·말뚝·참호)
     // - 배치 항목: Resources/Placeables/{이름}.asset (부대·재료·파기)
-    // - 스테이지: Resources/Stages/Salsu.asset (살수대첩)
+    // - 스테이지: Resources/Stages/Salsu.asset (살수대첩), Agincourt.asset (아쟁쿠르)
     // 이미 있는 에셋은 건드리지 않는다. 수치는 만든 뒤 인스펙터에서 고친다.
     public static class CombatDataAssetCreator
     {
@@ -60,10 +60,12 @@ namespace SalsuPrototype.EditorTools
             // 스테이지는 배치 항목 에셋을 참조하므로 맨 나중에 만든다.
             string stageFolder = $"{ResourcesFolder}/{StageDefinition.ResourceFolder}";
             Directory.CreateDirectory(stageFolder);
-            string salsuPath = $"{stageFolder}/Salsu.asset";
-            if (AssetDatabase.LoadAssetAtPath<StageDefinition>(salsuPath) == null)
+            foreach (var create in new Func<StageDefinition>[] { StageDefinition.CreateSalsu, StageDefinition.CreateAgincourt })
             {
-                AssetDatabase.CreateAsset(StageDefinition.CreateSalsu(), salsuPath);
+                var stage = create();
+                string path = $"{stageFolder}/{stage.name}.asset";
+                if (AssetDatabase.LoadAssetAtPath<StageDefinition>(path) != null) continue;
+                AssetDatabase.CreateAsset(stage, path);
                 created++;
             }
 

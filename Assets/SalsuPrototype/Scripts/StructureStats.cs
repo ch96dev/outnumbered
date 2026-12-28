@@ -18,7 +18,6 @@ namespace SalsuPrototype
         public const string ResourceFolder = "StructureStats";
 
         public StructureType type;
-        public string displayName;
 
         [Header("모양")]
         [Tooltip("빈틈없이(상하좌우로) 이어진 칸이 이 수 이상이어야 이 구조물이 된다")]
@@ -95,32 +94,26 @@ namespace SalsuPrototype
             switch (type)
             {
                 case StructureType.Palisade:
-                    s.displayName = "목책";
                     s.minCells = 4;
                     s.blocksMovement = true;
                     s.healthPerCell = 30f;   // 2026-12-08 150 → 30 (밸런스 시험, ROADMAP 구조물 효과)
                     break;
                 case StructureType.Stakes:
-                    s.displayName = "말뚝";
                     s.minCells = 1;
                     s.infantryMove = 0.5f;
                     s.cavalryMove = 0.5f;
                     s.cavalryChargeDamage = 25f;
                     break;
                 case StructureType.Trench:
-                    s.displayName = "참호";
                     s.minCells = 4;
                     s.infantryMove = 0.35f;
                     s.cavalryCannotCross = true;
-                    break;
-                case StructureType.Dam:
-                    s.displayName = "둑";
                     break;
             }
             return s;
         }
 
         public static string NameOf(StructureType type) =>
-            type == StructureType.None ? "" : type == StructureType.Dam ? "둑" : Get(type).displayName;
+            type == StructureType.None ? "" : GameText.Get("structure." + type);
     }
 }

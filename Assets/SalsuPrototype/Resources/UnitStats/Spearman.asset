@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Spearman
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.UnitStats
   unitClass: 0
-  displayName: "\uCC3D\uBCD1"
   maxHealth: 120
   attack: 8
   range: 1.2

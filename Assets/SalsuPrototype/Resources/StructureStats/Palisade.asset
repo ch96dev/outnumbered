@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Palisade
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StructureStats
   type: 1
-  displayName: "\uBAA9\uCC45"
   minCells: 4
   blocksMovement: 1
   healthPerCell: 30

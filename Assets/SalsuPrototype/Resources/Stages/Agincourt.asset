@@ -1,0 +1,295 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 505fabea1d8396e4bb2f88ad0b94c57e, type: 3}
+  m_Name: Agincourt
+  m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StageDefinition
+  stageNumber: 2
+  terrain:
+    sizeX: 40
+    sizeZ: 26
+    bumpHeight: 0.15
+    noiseHeight: 0.12
+    mud:
+    - minX: -20
+      maxX: 20
+      minZ: -5
+      maxZ: 1.5
+      edgeWave: 0.4
+    hasRiver: 0
+    riverBend: 0.7
+    riverBendFrequency: 0.3
+    riverHalfWidth: 1.7
+    riverDepth: 0.85
+    waterLevel: -0.25
+    wadingY: -0.5
+    enemyHillZ: -4.5
+    enemyHillLength: 5
+    enemyHillSlope: 0
+    allyHillZ: 9
+    allyHillSlope: 0.2
+  zones:
+    bankMinZ: 2.5
+    bankMaxZ: 10
+    minRiverDistance: 2
+    maxHeight: 1
+    maxSlope: 0.35
+    riverCellHalfWidth: 1.9
+    forests:
+    - minX: -20
+      maxX: -11
+      minZ: -13
+      maxZ: 13
+    - minX: 11
+      maxX: 20
+      minZ: -13
+      maxZ: 13
+  scenery:
+    mountains: []
+    trees:
+    - from: {x: -19.6, y: -12.6}
+      to: {x: -11.3, y: 12.6}
+      count: 110
+      seed: {x: 3, y: 4}
+    - from: {x: 11.3, y: -12.6}
+      to: {x: 19.6, y: 12.6}
+      count: 110
+      seed: {x: 5, y: 6}
+    flags:
+    - team: 0
+      position: {x: -5, y: 8.5}
+    - team: 0
+      position: {x: 5, y: 8.5}
+    - team: 1
+      position: {x: -3, y: -11.8}
+    - team: 1
+      position: {x: 3, y: -11.8}
+  view:
+    pivot: {x: 0, y: -0.3, z: 2.2}
+    yaw: 0
+    pitch: 60
+    distance: 30
+    minDistance: 6
+    maxDistance: 38
+    panLimit: {x: 18, y: 11}
+  ally:
+    bodyColor:
+      serializedVersion: 2
+      rgba: 4291616742
+    helmetColor:
+      serializedVersion: 2
+      rgba: 4286083950
+    flagColor:
+      serializedVersion: 2
+      rgba: 4281217720
+    cross: 1
+    crossColor:
+      serializedVersion: 2
+      rgba: 4281217720
+    units:
+    - unitClass: 2
+      headgear: 1
+      weapon: 3
+      plate: 0
+    - unitClass: 0
+      headgear: 2
+      weapon: 0
+      plate: 1
+    prefabs: []
+  enemy:
+    bodyColor:
+      serializedVersion: 2
+      rgba: 4288565038
+    helmetColor:
+      serializedVersion: 2
+      rgba: 4291083961
+    flagColor:
+      serializedVersion: 2
+      rgba: 4288565038
+    cross: 0
+    crossColor:
+      serializedVersion: 2
+      rgba: 4281217720
+    units:
+    - unitClass: 1
+      headgear: 3
+      weapon: 5
+      plate: 1
+    - unitClass: 3
+      headgear: 3
+      weapon: 6
+      plate: 1
+    prefabs: []
+  waves:
+  - unitClass: 3
+    departDelay: 0
+    squads:
+    - {x: -8.5, y: -7.5}
+    - {x: -6.5, y: -7.5}
+    - {x: 6.5, y: -7.5}
+    - {x: 8.5, y: -7.5}
+    squadSize: 9
+    columns: 3
+  - unitClass: 1
+    departDelay: 6
+    squads:
+    - {x: -3.6, y: -7.5}
+    - {x: -1.2, y: -7.5}
+    - {x: 1.2, y: -7.5}
+    - {x: 3.6, y: -7.5}
+    squadSize: 9
+    columns: 3
+  - unitClass: 1
+    departDelay: 20
+    squads:
+    - {x: -2.4, y: -10}
+    - {x: 0, y: -10}
+    - {x: 2.4, y: -10}
+    squadSize: 9
+    columns: 3
+  gold: 300
+  placeables:
+  - {fileID: 11400000, guid: 98b899292d4d5284faa16b51fd25843c, type: 2}
+  - {fileID: 11400000, guid: a347f7453773ebc4a9479f35db756cdd, type: 2}
+  - {fileID: 11400000, guid: 50e90e07dbad21f42ae11484b013d97b, type: 2}
+  - {fileID: 11400000, guid: 566e5063140ef0549a98c3d80c0d1f67, type: 2}
+  - {fileID: 11400000, guid: f1c07a6ce3e0c4c4eb42908e9dd2a4e5, type: 2}
+  - {fileID: 11400000, guid: b9b33dd6c57be9b48ba8c89f2f85cddc, type: 2}
+  defaultLayout:
+  - item: {fileID: 11400000, guid: 98b899292d4d5284faa16b51fd25843c, type: 2}
+    squads:
+    - {x: -7.5, y: 4.6}
+    - {x: -6, y: 4.6}
+    - {x: -4.5, y: 4.6}
+    - {x: 4.5, y: 4.6}
+    - {x: 6, y: 4.6}
+    - {x: 7.5, y: 4.6}
+    riverLines: []
+    cells: []
+  - item: {fileID: 11400000, guid: a347f7453773ebc4a9479f35db756cdd, type: 2}
+    squads:
+    - {x: -2.4, y: 4}
+    - {x: -1.2, y: 4}
+    - {x: 0, y: 4}
+    - {x: 1.2, y: 4}
+    - {x: 2.4, y: 4}
+    riverLines: []
+    cells: []
+  - item: {fileID: 11400000, guid: 566e5063140ef0549a98c3d80c0d1f67, type: 2}
+    squads: []
+    riverLines: []
+    cells:
+    - {x: -8.25, y: 2.75}
+    - {x: -7.25, y: 2.75}
+    - {x: -6.25, y: 2.75}
+    - {x: -5.25, y: 2.75}
+    - {x: -7.75, y: 3.25}
+    - {x: -6.75, y: 3.25}
+    - {x: -5.75, y: 3.25}
+    - {x: 5.25, y: 2.75}
+    - {x: 6.25, y: 2.75}
+    - {x: 7.25, y: 2.75}
+    - {x: 8.25, y: 2.75}
+    - {x: 5.75, y: 3.25}
+    - {x: 6.75, y: 3.25}
+    - {x: 7.75, y: 3.25}
+  commands:
+  - type: 1
+  flood:
+    duration: 15
+    frontSpeed: 4.5
+    rise: 0.22
+    riseDuration: 1.5
+    holdRangeMargin: 0.5
+    minHoldZ: -9
+    ambushTriggerDistance: 2
+    ambushBankDistance: 2.1
+    ambushRowGap: 0.9
+    sweptMessageDelay: 3.2
+  archerCharge:
+    attack: 20
+    attackInterval: 1
+    range: 0.8
+    speedFactor: 1.75
+    wornRatio: 0.15
+  defeat:
+    protect: 1
+    lineZ: 9
+    lineSquads: 4
+    timeLimit: 360
+  stars:
+    maxLossRatio: 0.3
+    minGoldLeft: 60
+  unitOverrides:
+  - unitClass: 2
+    field: 1
+    value: 6
+  - unitClass: 1
+    field: 0
+    value: 140
+  - unitClass: 1
+    field: 1
+    value: 14
+  - unitClass: 3
+    field: 0
+    value: 150
+  - unitClass: 3
+    field: 1
+    value: 15
+  structureOverrides:
+  - structure: 2
+    field: 4
+    value: 150
+  hintCells:
+  - {x: -8.25, y: 2.75}
+  - {x: -7.25, y: 2.75}
+  - {x: -6.25, y: 2.75}
+  - {x: -5.25, y: 2.75}
+  - {x: -7.75, y: 3.25}
+  - {x: -6.75, y: 3.25}
+  - {x: -5.75, y: 3.25}
+  - {x: 5.25, y: 2.75}
+  - {x: 6.25, y: 2.75}
+  - {x: 7.25, y: 2.75}
+  - {x: 8.25, y: 2.75}
+  - {x: 5.75, y: 3.25}
+  - {x: 6.75, y: 3.25}
+  - {x: 7.75, y: 3.25}
+  history:
+    reproduction: 1
+    sweptRatio: 0.5
+    stakedCavalryRatio: 0.5
+    mudOrStakesRatio: 0.5
+    year: 1415
+    lines:
+    - label: 0
+      key: Agincourt.history.stakes
+      sourceKey: Agincourt.history.stakes.source
+      place: 0
+    - label: 0
+      key: Agincourt.history.mud
+      sourceKey: Agincourt.history.mud.source
+      place: 0
+    - label: 0
+      key: Agincourt.history.archers
+      sourceKey: Agincourt.history.archers.source
+      place: 2
+    - label: 2
+      key: Agincourt.history.army
+      sourceKey: 
+      place: 1
+    - label: 2
+      key: Agincourt.history.deaths
+      sourceKey: Agincourt.history.deaths.source
+      place: 2
+    estimates:
+    - key: Agincourt.estimate.english
+    - key: Agincourt.estimate.french

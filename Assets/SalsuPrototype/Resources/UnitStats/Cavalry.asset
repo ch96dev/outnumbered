@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Cavalry
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.UnitStats
   unitClass: 3
-  displayName: "\uAE30\uBCD1"
   maxHealth: 100
   attack: 12
   range: 0.9
   attackInterval: 1.1
   moveSpeed: 1.8
   hidesInForest: 0
+  reachesOverPalisade: 0

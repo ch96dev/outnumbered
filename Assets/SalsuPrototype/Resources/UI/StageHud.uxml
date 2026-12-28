@@ -1,0 +1,125 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:Style src="StageHud.uss" />
+  <ui:VisualElement name="hud" class="hud" picking-mode="Ignore">
+    <ui:VisualElement name="topBar" class="top-bar" picking-mode="Ignore">
+      <ui:VisualElement class="top-group" picking-mode="Ignore">
+        <ui:Label name="stageName" class="top-title" picking-mode="Ignore" />
+        <ui:Label name="cameraHelp" class="top-text" picking-mode="Ignore" text="@ui.cameraHelp" />
+        <ui:VisualElement class="corner-buttons" picking-mode="Ignore">
+          <ui:Button name="menuButton" text="@ui.menu" class="hud-button menu-open-button" focusable="false" />
+          <ui:Button name="hintButton" text="@clue.button" class="hud-button menu-open-button hidden" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:VisualElement class="top-group top-group--right" picking-mode="Ignore">
+        <ui:Label name="score" class="top-title" picking-mode="Ignore" />
+        <ui:Label name="goal" class="top-text" picking-mode="Ignore" />
+        <ui:Label name="starGoal" class="top-text" picking-mode="Ignore" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="middle" class="middle" picking-mode="Ignore">
+      <ui:VisualElement name="result" class="panel result hidden">
+        <ui:Label name="resultTitle" class="result-title" />
+        <ui:Label name="resultText" class="result-text" />
+        <ui:Label name="resultStars" class="result-text" />
+        <ui:Label name="resultHint" text="@clue.unlocked" class="result-text result-hint hidden" />
+        <ui:VisualElement name="historyLines" class="history" />
+        <ui:VisualElement class="button-row result-buttons">
+          <ui:Button name="retryButton" text="@ui.retry" class="hud-button hud-button--primary result-button" focusable="false" />
+          <ui:Button name="restartButton" text="@ui.restart" class="hud-button result-button" focusable="false" />
+          <ui:Button name="nextButton" text="@select.next" class="hud-button result-button hidden" focusable="false" />
+          <ui:Button name="resultSelectButton" text="@select.title" class="hud-button result-button" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="bottomBar" class="bottom-bar">
+      <ui:VisualElement class="panel message-box">
+        <ui:Label name="message" class="message" />
+      </ui:VisualElement>
+      <ui:VisualElement name="preparationButtons" class="button-row">
+        <ui:VisualElement name="placeables" class="placeables" />
+        <ui:VisualElement class="shape-buttons">
+          <ui:Button name="facingButton" class="hud-button card" focusable="false">
+            <ui:Label text="@ui.facing" class="card-name" picking-mode="Ignore" />
+            <ui:Label name="facingValue" class="card-value" picking-mode="Ignore" />
+          </ui:Button>
+          <ui:Button name="widthButton" class="hud-button card" focusable="false">
+            <ui:Label text="@ui.width" class="card-name" picking-mode="Ignore" />
+            <ui:Label name="widthValue" class="card-value" picking-mode="Ignore" />
+          </ui:Button>
+        </ui:VisualElement>
+        <ui:VisualElement class="layout-buttons">
+          <ui:Button name="defaultButton" text="@ui.defaultLayout" class="hud-button layout-button" focusable="false" />
+          <ui:Button name="clearButton" text="@ui.clearAll" class="hud-button layout-button" focusable="false" />
+        </ui:VisualElement>
+        <ui:Button name="startButton" text="@ui.startBattle" class="hud-button hud-button--primary start-button" focusable="false" />
+      </ui:VisualElement>
+      <ui:VisualElement name="battleButtons" class="button-row battle-row hidden">
+        <ui:Button name="commandButton" class="hud-button hud-button--primary battle-button" focusable="false" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+
+    <!-- 브리핑·메뉴: 화면 전체를 덮어 뒤쪽 버튼과 땅 클릭을 막는다 -->
+    <ui:VisualElement name="overlay" class="overlay hidden">
+      <ui:VisualElement name="briefing" class="panel result hidden">
+        <ui:Label name="briefingTitle" class="briefing-title" />
+        <ui:Label name="briefingText" class="briefing-text" />
+        <ui:VisualElement class="briefing-row">
+          <ui:Label text="@briefing.winLabel" class="briefing-label" />
+          <ui:Label name="briefingWin" class="briefing-value" />
+        </ui:VisualElement>
+        <ui:VisualElement class="briefing-row">
+          <ui:Label text="@briefing.loseLabel" class="briefing-label" />
+          <ui:Label name="briefingLose" class="briefing-value" />
+        </ui:VisualElement>
+        <ui:VisualElement class="briefing-row">
+          <ui:Label text="@briefing.starsLabel" class="briefing-label" />
+          <ui:Label name="briefingStars" class="briefing-value" />
+        </ui:VisualElement>
+        <ui:VisualElement class="button-row briefing-buttons">
+          <ui:Button name="briefingCloseButton" text="@briefing.close" class="hud-button hud-button--primary result-button" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+
+      <ui:VisualElement name="hints" class="panel result hidden">
+        <ui:Label text="@clue.title" class="menu-title" />
+        <ui:Label text="@clue.help" class="result-text" />
+        <ui:VisualElement name="hintLines" class="hint-lines" />
+        <ui:VisualElement class="button-row">
+          <ui:Button name="hintNextButton" class="hud-button hint-next-button" focusable="false" />
+          <ui:Button name="hintCloseButton" text="@clue.close" class="hud-button hud-button--primary result-button" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+
+      <ui:VisualElement name="menu" class="panel menu hidden">
+        <ui:Label text="@menu.title" class="menu-title" />
+        <ui:Button name="resumeButton" text="@menu.resume" class="hud-button hud-button--primary menu-button" focusable="false" />
+        <ui:Button name="briefingButton" text="@menu.briefing" class="hud-button menu-button" focusable="false" />
+        <ui:Button name="backButton" text="@ui.backToLayout" class="hud-button menu-button" focusable="false" />
+        <ui:Button name="selectButton" text="@select.title" class="hud-button menu-button" focusable="false" />
+        <ui:Button name="languageButton" text="@ui.language" class="hud-button menu-button" focusable="false" />
+        <ui:Button name="quitButton" text="@menu.quit" class="hud-button menu-button" focusable="false" />
+      </ui:VisualElement>
+
+      <ui:VisualElement name="leave" class="panel menu menu--wide hidden">
+        <ui:Label text="@leave.title" class="menu-title" />
+        <ui:Label text="@quit.text" class="result-text" />
+        <ui:VisualElement class="button-row">
+          <ui:Button name="leaveCancelButton" text="@quit.cancel" class="hud-button hud-button--primary result-button" focusable="false" />
+          <ui:Button name="leaveConfirmButton" text="@leave.confirm" class="hud-button result-button" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+
+      <ui:VisualElement name="quit" class="panel menu menu--wide hidden">
+        <ui:Label text="@quit.title" class="menu-title" />
+        <ui:Label text="@quit.text" class="result-text" />
+        <ui:VisualElement class="button-row">
+          <ui:Button name="quitCancelButton" text="@quit.cancel" class="hud-button hud-button--primary result-button" focusable="false" />
+          <ui:Button name="quitConfirmButton" text="@menu.quit" class="hud-button result-button" focusable="false" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>
+

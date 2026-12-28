@@ -1,0 +1,26 @@
+﻿key,ko,en
+Agincourt.name,아쟁쿠르 전투,Battle of Agincourt
+Agincourt.briefing,"갑옷 입은 적의 대군이 길을 막았다. 아군은 수가 적고 대부분 궁병이다.
+양쪽은 숲, 그 사이는 비에 젖은 밭. 몰려오는 적을 물리쳐라.","A great army in heavy armor blocks the road.
+You are few, and most of you are archers.
+Woods on both sides, a rain-soaked field between. Hold your ground."
+Agincourt.hint1,적의 갑옷은 무겁고 밭은 비에 젖어 질척인다. 말을 탄 적이 먼저 온다.,"The enemy's armor is heavy, and the field is soaked with rain. Their horsemen come first."
+Agincourt.hint2,"15세기 초, 프랑스 북부","Early 15th century, northern France"
+Agincourt.hint3,"궁병 앞에 말뚝을 띄엄띄엄 박아 기병을 막고, 진흙에 빠진 기사들을 쳐라.","Set spaced stakes in front of your archers to stop the cavalry, then strike the knights stuck in the mud."
+Agincourt.history.stakes,"종군 사제가 쓴 『헨리 5세의 행적』에는 왕이 궁수마다 양 끝을 깎은 말뚝을 준비해 기병을 막게 했다고 나옵니다.","The Gesta Henrici Quinti, written by a chaplain with the army, says the king had every archer prepare a stake sharpened at both ends to stop the cavalry."
+Agincourt.history.stakes.source,『헨리 5세의 행적』,Gesta Henrici Quinti
+Agincourt.history.mud,"생드니 수도사의 연대기에는 프랑스군이 진흙을 지나느라 싸우기도 전에 지쳤다고 나옵니다.","The chronicle of the Monk of Saint-Denis says the French were worn out by the mud before they even began to fight."
+Agincourt.history.mud.source,『생드니 수도사의 연대기』,Chronicle of the Monk of Saint-Denis
+Agincourt.history.archers,"화살을 쏘던 궁수들이 활을 내려놓고 칼과 손도끼, 나무망치를 들고 싸웠다고 나옵니다.","The archers are said to have put down their bows and fought with swords, hatchets, and mallets."
+Agincourt.history.archers.source,『헨리 5세의 행적』,Gesta Henrici Quinti
+Agincourt.history.army,"병력은 학자마다 다르게 봅니다. 잉글랜드는 약 6천~9천, 프랑스는 약 1만 2천~3만 6천입니다.","Historians disagree on the numbers: about 6,000 to 9,000 English against about 12,000 to 36,000 French."
+Agincourt.estimate.english.subject,잉글랜드군 병력,Size of the English army
+Agincourt.estimate.english.recorded,약 6천,"About 6,000"
+Agincourt.estimate.english.range,약 6천~9천,"About 6,000 to 9,000"
+Agincourt.estimate.english.source,『헨리 5세의 행적』,Gesta Henrici Quinti
+Agincourt.estimate.french.subject,프랑스군 병력,Size of the French army
+Agincourt.estimate.french.recorded,약 6만,"About 60,000"
+Agincourt.estimate.french.source,『헨리 5세의 행적』,Gesta Henrici Quinti
+Agincourt.estimate.french.range,약 1만 2천~3만 6천,"About 12,000 to 36,000"
+Agincourt.history.deaths,"전사자 수는 자료마다 다릅니다. 프랑스군은 약 6천 명, 잉글랜드군은 많아야 600명 정도로 봅니다.","Sources disagree on the dead. The French are thought to have lost about 6,000 men, and the English 600 at most."
+Agincourt.history.deaths.source,"앤 커리, 조너선 섬프션, 줄리엣 바커의 연구","Works by Anne Curry, Jonathan Sumption, and Juliet Barker"

@@ -35,9 +35,9 @@ namespace SalsuPrototype
         {
             switch (reason)
             {
-                case DefeatReason.AllAlliesDead: return "아군 부대가 모두 전멸했어요.";
-                case DefeatReason.LineCrossed: return $"적 {lineSquads}부대가 방어선을 넘었어요.";
-                case DefeatReason.TimeOver: return $"{FormatTime(timeLimit)} 안에 적을 물리치지 못했어요.";
+                case DefeatReason.AllAlliesDead: return GameText.Get("defeat.allDead");
+                case DefeatReason.LineCrossed: return GameText.Get("defeat.line", lineSquads);
+                case DefeatReason.TimeOver: return GameText.Get("defeat.time", FormatTime(timeLimit));
                 default: return "";
             }
         }

@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Trench
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StructureStats
   type: 3
-  displayName: "\uCC38\uD638"
   minCells: 4
   blocksMovement: 0
   healthPerCell: 0

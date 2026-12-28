@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Archer
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.UnitStats
   unitClass: 2
-  displayName: "\uAD81\uBCD1"
   maxHealth: 70
   attack: 3
   range: 8
   attackInterval: 2.5
   moveSpeed: 0.8
   hidesInForest: 0
+  reachesOverPalisade: 0

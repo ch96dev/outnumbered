@@ -6,7 +6,7 @@ namespace SalsuPrototype
 {
     // 전투에서 쓰는 땅 종류. 배치 구역(CellZone)과 따로 둔다: 배치 구역은 "어디에 놓을 수 있나",
     // 이것은 "그 자리에서 싸우면 어떻게 되나"다.
-    public enum BattleTerrain { Open, Forest, River }
+    public enum BattleTerrain { Open, Forest, River, Mud }
 
     // 공격받는 부대 쪽에서 본 공격 방향.
     public enum AttackAngle { Front, Side, Rear }
@@ -96,12 +96,13 @@ namespace SalsuPrototype
         // ---------- 계산 ----------
 
         // attacker가 defender를 칠 때 기본 공격력에 곱할 값. 상성 × 방향 × 공격자 지형 × 방어자 지형.
+        // useMatchups가 false면 상성을 뺀다 (활을 놓은 궁병: 궁병의 공격 상성은 화살 기준이다).
         public float DamageMultiplier(UnitClass attacker, UnitClass defender, AttackAngle angle,
-            BattleTerrain attackerTerrain, BattleTerrain defenderTerrain)
+            BattleTerrain attackerTerrain, BattleTerrain defenderTerrain, bool useMatchups = true)
         {
             float m = 1f;
             foreach (var r in matchups)
-                if (r.attacker == attacker && r.defender == defender && (!r.frontOnly || angle == AttackAngle.Front))
+                if (useMatchups && r.attacker == attacker && r.defender == defender && (!r.frontOnly || angle == AttackAngle.Front))
                     m *= r.multiplier;
 
             if (angle != AttackAngle.Front)
@@ -140,11 +141,12 @@ namespace SalsuPrototype
             return AttackAngle.Side;
         }
 
-        // 월드 위치의 전투 지형. 강물 안 → 강, 숲 구역 → 숲, 나머지 → 평지.
+        // 월드 위치의 전투 지형. 강물 안 → 강, 숲 구역 → 숲, 진흙 띠 → 진흙, 나머지 → 평지.
         public static BattleTerrain TerrainAt(float x, float z)
         {
-            if (Mathf.Abs(z - LowPolyTerrain.RiverCenter(x)) < LowPolyTerrain.RiverHalfWidth) return BattleTerrain.River;
+            if (LowPolyTerrain.InRiver(x, z)) return BattleTerrain.River;
             if (PlacementZoneMap.IsForest(x, z)) return BattleTerrain.Forest;
+            if (LowPolyTerrain.InMud(x, z)) return BattleTerrain.Mud;
             return BattleTerrain.Open;
         }
 
@@ -173,9 +175,17 @@ namespace SalsuPrototype
                     note = "숲은 몸을 가려 준다" },
                 new TerrainModifier { terrain = BattleTerrain.Forest, allClasses = false, unitClass = UnitClass.Cavalry, move = 0.6f, attack = 0.7f,
                     note = "숲에서 기병은 느리고 약해진다" },
+                // 진흙은 무거운 병종만 크게 느리게 한다 (GDD [확정], 2026-12-26). 편은 가리지 않는다.
+                Mud(UnitClass.Cavalry, 0.45f, 1.3f, "진흙에 말이 빠진다"),
+                Mud(UnitClass.Swordsman, 0.5f, 1.3f, "갑옷 입은 보병은 진흙에 빠져 지친다"),
+                Mud(UnitClass.Spearman, 0.75f, 1f, "창병은 진흙에서 조금 느려진다"),
+                Mud(UnitClass.Archer, 0.95f, 1f, "가벼운 궁병은 거의 영향이 없다"),
             };
             return r;
         }
+
+        static TerrainModifier Mud(UnitClass c, float move, float damageTaken, string note) =>
+            new TerrainModifier { terrain = BattleTerrain.Mud, allClasses = false, unitClass = c, move = move, damageTaken = damageTaken, note = note };
 
         static ClassMatchup M(UnitClass a, UnitClass d, float m, bool frontOnly, string note) =>
             new ClassMatchup { attacker = a, defender = d, multiplier = m, frontOnly = frontOnly, note = note };

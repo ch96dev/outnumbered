@@ -51,7 +51,7 @@ namespace SalsuPrototype
             }
 
             bool onOurBank = center.z > bankMinZ && center.z < bankMaxZ && Mathf.Abs(center.x) < LowPolyTerrain.SizeX * 0.5f - 1.5f;
-            bool farFromRiver = Mathf.Abs(center.z - LowPolyTerrain.RiverCenter(center.x)) > minRiverDistance;
+            bool farFromRiver = !LowPolyTerrain.HasRiver || Mathf.Abs(center.z - LowPolyTerrain.RiverCenter(center.x)) > minRiverDistance;
             bool flat = maxH < maxHeight && (maxH - minH) < maxSlope;
             if (!(onOurBank && farFromRiver && flat)) return CellZone.None;
 
@@ -67,7 +67,6 @@ namespace SalsuPrototype
 
         // 구조물 칸이 강 안인지. 칸 가운데로 판정한다.
         public bool IsRiver(Vector3 center) =>
-            Mathf.Abs(center.x) < LowPolyTerrain.SizeX * 0.5f &&
-            Mathf.Abs(center.z - LowPolyTerrain.RiverCenter(center.x)) < riverCellHalfWidth;
+            Mathf.Abs(center.x) < LowPolyTerrain.SizeX * 0.5f && LowPolyTerrain.NearRiver(center.x, center.z, riverCellHalfWidth);
     }
 }

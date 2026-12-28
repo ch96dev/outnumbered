@@ -1,0 +1,18 @@
+﻿key,ko,en
+Salsu.name,살수대첩,Battle of Salsu
+Salsu.briefing,"적 30만 대군이 강을 건너 남하하려 한다. 아군은 소수.
+적을 강 건너에서 막아라.","An army of 300,000 is about to cross the river and march south.
+You have only a few. Stop them at the river."
+Salsu.hint1,적은 이 강을 얕다고 믿고 건넌다.,The enemy crosses believing this river is shallow.
+Salsu.hint2,"7세기 초, 한반도 북부","Early 7th century, northern Korean Peninsula"
+Salsu.hint3,"상류에 둑을 쌓고, 적이 강 한가운데 왔을 때 무너뜨려라.","Build a dam upstream, and break it when the enemy is in the middle of the river."
+Salsu.history.survivors,"『삼국사기』·『수서』에는 수나라 별동대 30만 5천 명 중 2,700명만 살아 돌아갔다고 나옵니다.","The Samguk Sagi and the Book of Sui say that of a Sui detachment of 305,000 men, only 2,700 made it back alive."
+Salsu.history.survivors.source,"『삼국사기』, 『수서』","Samguk Sagi, Book of Sui"
+Salsu.history.crossing,수나라 군사가 살수를 절반쯤 건넜을 때 고구려군이 뒤에서 쳤다고 나옵니다.,"When the Sui army was halfway across the Salsu River, Goguryeo troops are said to have struck it from behind."
+Salsu.history.crossing.source,"『삼국사기』, 『수서』","Samguk Sagi, Book of Sui"
+Salsu.history.sandbags,을지문덕이 모래주머니로 살수 상류를 막아 두었다가 물을 터뜨려 적을 휩쓸었다고 합니다.,"Eulji Mundeok is said to have blocked the upper Salsu with sandbags, then released the water to sweep the enemy away."
+Salsu.history.sandbags.source,신채호 『조선상고사』 (20세기 초),"Shin Chaeho, Joseon Sanggosa (early 20th century)"
+Salsu.history.dam,둑을 터뜨렸다는 이야기는 후대의 전승이며 『삼국사기』에는 나오지 않습니다.,The story of a dam being broken is a later tradition and does not appear in the Samguk Sagi.
+Salsu.estimate.army.subject,수나라 별동대 병력,Size of the Sui detachment
+Salsu.estimate.army.recorded,30만 5천,"305,000"
+Salsu.estimate.army.source,"『삼국사기』, 『수서』","Samguk Sagi, Book of Sui"

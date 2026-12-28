@@ -24,7 +24,7 @@
 ## 실행 방법
 
 1. 이 폴더를 Unity 6000.3.29f1(6.3 LTS)로 연다. 프로젝트 루트가 이 폴더다.
-2. `Assets/Scenes/Salsu.unity`를 열고 Play. (StageDirector 오브젝트에 `StageDirector` 컴포넌트가 붙어 있고,
+2. `Assets/Scenes/Salsu.unity`를 열고 Play. 스테이지 선택 화면부터 나온다. (StageDirector 오브젝트에 `StageDirector` 컴포넌트가 붙어 있고,
    "처음부터" 버튼이 씬을 다시 불러오기 때문에 Scene List에도 등록돼 있다.)
 3. CLI로 에디터를 조작할 때는 `unity status` / `unity command` (`com.unity.pipeline` 패키지)를 쓴다.
 
@@ -39,10 +39,13 @@
 - 진입점은 `StageDirector` 하나다. 씬에 미리 놓는 오브젝트 없이 모든 것을 코드로 만든다.
 - 위치 계산의 기준은 `LowPolyTerrain.Height(x, z)`(지형 높이)와 `LowPolyTerrain.RiverCenter(x)`(강 중심선)이다.
   유닛, 구조물, 격자를 놓을 때 높이를 따로 계산하지 말고 이 두 함수를 쓴다.
+  강이 없는 스테이지도 있으므로 강 안인지는 `LowPolyTerrain.InRiver(x, z)`, 전투 지형은 `CombatRules.TerrainAt(x, z)`로 묻는다.
 - 이미 있는 공용 도구를 새로 만들지 않는다.
   - 입력은 `InputCompat`으로만 읽는다.
   - 머티리얼은 `LowPolyMaterials`로 만든다.
   - 각진 원뿔(나무, 산)은 `LowPolyShapes`로 만든다.
+  - 화면에 나오는 문구는 코드·에셋에 직접 적지 않고 문구 표(`Resources/Texts/*.csv`)에 한국어·영어를 같이 넣은 뒤 `GameText.Get(키)`로 가져온다.
+    uxml에는 `text="@키"`로 적는다.
 - 마우스 피킹은 지형 콜라이더에만 레이캐스트한다. 병사나 구조물에 가려지지 않게 하기 위해서다.
 
 ## 설계 원칙
@@ -64,6 +67,6 @@
 
 ## 알려진 한계
 
-- IMGUI 한글은 Windows 글꼴을 빌려 쓴다. 한국어 Windows 빌드에서는 정상이지만 다른 환경은 확인하지 못했다 → ROADMAP M3에서 UI Toolkit + 한글 폰트로 교체.
+- 화면(UI Toolkit)의 글꼴은 프로젝트에 넣은 Pretendard다. 한글과 영어는 모두 나오지만 **한자는 없다.** 한자를 쓰는 문구를 넣으려면 한자 폰트를 더해야 한다.
 - 머티리얼을 `Shader.Find`로 만들기 때문에, 새 셰이더를 쓰면 Always Included Shaders에도 넣어야 한다 (Simple Lit, Unlit은 넣어 둠). 빠지면 빌드에서만 깨진다.
 - 기본 도형 병사는 프리미티브 구(Sphere)를 써서 로우폴리가 아니다. 에셋 교체 전까지는 그대로 둔다.

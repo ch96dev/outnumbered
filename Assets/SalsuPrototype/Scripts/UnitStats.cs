@@ -22,7 +22,6 @@ namespace SalsuPrototype
         public const float ChargeSpeedFactor = 2f;
 
         public UnitClass unitClass;
-        public string displayName;
 
         [Header("전투")]
         [Tooltip("부대 체력. 0이 되면 부대가 전멸한다")]
@@ -47,6 +46,22 @@ namespace SalsuPrototype
         public bool reachesOverPalisade;
 
         public float ChargeSpeed => moveSpeed * ChargeSpeedFactor;
+
+        // 활을 놓고 손무기로 싸우는 중 (궁병 돌격). 화살 기준인 공격 상성을 쓰지 않는다.
+        [System.NonSerialized] public bool handWeapons;
+
+        // 궁병이 활을 놓고 근접전을 할 때의 능력치. 체력과 병종(받는 상성, 지형 보정)은 그대로다.
+        public UnitStats WithHandWeapons(ArcherChargeRules rules)
+        {
+            var s = Instantiate(this);
+            s.name = name + "_HandWeapons";
+            s.attack = rules.attack;
+            s.range = rules.range;
+            s.attackInterval = rules.attackInterval;
+            s.moveSpeed = moveSpeed * rules.speedFactor;
+            s.handWeapons = true;
+            return s;
+        }
 
         static readonly Dictionary<UnitClass, UnitStats> cache = new Dictionary<UnitClass, UnitStats>();
         static UnitStatOverride[] overrides = System.Array.Empty<UnitStatOverride>();
@@ -100,27 +115,26 @@ namespace SalsuPrototype
             switch (unitClass)
             {
                 case UnitClass.Spearman:
-                    s.Set("창병", health: 120f, attack: 8f, range: 1.2f, interval: 1.2f, speed: 0.7f);
+                    s.Set(health: 120f, attack: 8f, range: 1.2f, interval: 1.2f, speed: 0.7f);
                     s.hidesInForest = true;
                     s.reachesOverPalisade = true;
                     break;
                 case UnitClass.Swordsman:
-                    s.Set("검병", health: 110f, attack: 10f, range: 0.8f, interval: 1.0f, speed: 0.8f);
+                    s.Set(health: 110f, attack: 10f, range: 0.8f, interval: 1.0f, speed: 0.8f);
                     s.hidesInForest = true;
                     break;
                 case UnitClass.Archer:
-                    s.Set("궁병", health: 70f, attack: 3f, range: 8f, interval: 2.5f, speed: 0.8f);
+                    s.Set(health: 70f, attack: 3f, range: 8f, interval: 2.5f, speed: 0.8f);
                     break;
                 case UnitClass.Cavalry:
-                    s.Set("기병", health: 100f, attack: 12f, range: 0.9f, interval: 1.1f, speed: 1.8f);
+                    s.Set(health: 100f, attack: 12f, range: 0.9f, interval: 1.1f, speed: 1.8f);
                     break;
             }
             return s;
         }
 
-        void Set(string name, float health, float attack, float range, float interval, float speed)
+        void Set(float health, float attack, float range, float interval, float speed)
         {
-            displayName = name;
             maxHealth = health;
             this.attack = attack;
             this.range = range;

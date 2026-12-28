@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace SalsuPrototype
 {
-    // 강이 가로지르는 로우폴리 지형을 코드로 만든다.
+    // 로우폴리 지형을 코드로 만든다. 강이 가로지르거나(살수대첩) 강 없이 진흙 띠가 있는 들판이다 (TerrainSettings).
     // 삼각형마다 정점을 따로 둬서(flat shading) 면이 각지게 보인다.
     // Height()는 유닛 배치, 나무 배치에도 그대로 쓰는 공용 높이 함수.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider))]
@@ -21,7 +21,17 @@ namespace SalsuPrototype
         public static float RiverHalfWidth => settings.riverHalfWidth;
         public static float WaterLevel => settings.waterLevel;
 
-        // 강 중심선(z) — x에 따라 완만하게 굽이친다.
+        public static bool HasRiver => settings.hasRiver;
+
+        // 강 중심선에서 halfWidth 안인지. 강이 없는 스테이지면 늘 false.
+        public static bool NearRiver(float x, float z, float halfWidth) => settings.NearRiver(x, z, halfWidth);
+        public static bool InRiver(float x, float z) => NearRiver(x, z, RiverHalfWidth);
+
+        // 진흙 띠 안인지. 땅 색과 전투 지형(CombatRules.TerrainAt)이 함께 쓴다. 강·숲과 겹친 곳은 강·숲이 먼저다.
+        public static bool InMud(float x, float z) =>
+            settings.InMudArea(x, z) && !InRiver(x, z) && !PlacementZoneMap.IsForest(x, z);
+
+        // 강 중심선(z) — x에 따라 완만하게 굽이친다. 강이 있는 스테이지에서만 뜻이 있다.
         public static float RiverCenter(float x) => settings.RiverCenter(x);
 
         static float Hash(float x, float z)
@@ -34,9 +44,9 @@ namespace SalsuPrototype
         {
             var s = settings;
             float y = Mathf.Sin(x * 0.9f) * Mathf.Cos(z * 0.8f) * s.bumpHeight + (Hash(x, z) - 0.5f) * s.noiseHeight;
-            float d = Mathf.Abs(z - s.RiverCenter(x));
-            if (d < s.riverHalfWidth)
+            if (s.NearRiver(x, z, s.riverHalfWidth))
             {
+                float d = Mathf.Abs(z - s.RiverCenter(x));
                 float k = 1f - d / s.riverHalfWidth;
                 y -= s.riverDepth * k * k * (3f - 2f * k);
             }
@@ -68,10 +78,9 @@ namespace SalsuPrototype
         public void Build()
         {
             var verts = new List<Vector3>();
-            var sand = new List<int>();
-            var grassA = new List<int>();
-            var grassB = new List<int>();
-            var rock = new List<int>();
+            // 땅 색마다 삼각형 묶음 하나 (GroundColors 순서)
+            var tris = new List<int>[GroundColors.Length];
+            for (int k = 0; k < tris.Length; k++) tris[k] = new List<int>();
 
             float dx = SizeX / SegX, dz = SizeZ / SegZ;
             float x0 = -SizeX * 0.5f, z0 = -SizeZ * 0.5f;
@@ -83,47 +92,46 @@ namespace SalsuPrototype
                 var p10 = P(x0 + (i + 1) * dx, z0 + j * dz);
                 var p01 = P(x0 + i * dx, z0 + (j + 1) * dz);
                 var p11 = P(x0 + (i + 1) * dx, z0 + (j + 1) * dz);
-                AddTri(verts, p00, p01, p11, sand, grassA, grassB, rock);
-                AddTri(verts, p00, p11, p10, sand, grassA, grassB, rock);
+                AddTri(verts, p00, p01, p11, tris);
+                AddTri(verts, p00, p11, p10, tris);
             }
 
             var mesh = new Mesh { name = "StageTerrain" };
             mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts);
-            mesh.subMeshCount = 4;
-            mesh.SetTriangles(sand, 0);
-            mesh.SetTriangles(grassA, 1);
-            mesh.SetTriangles(grassB, 2);
-            mesh.SetTriangles(rock, 3);
+            // 이 스테이지에 없는 땅 색(강 없는 곳의 모래, 진흙 없는 곳의 진흙)은 뺀다.
+            var used = new List<int>();
+            for (int k = 0; k < tris.Length; k++) if (tris[k].Count > 0) used.Add(k);
+            mesh.subMeshCount = used.Count;
+            for (int k = 0; k < used.Count; k++) mesh.SetTriangles(tris[used[k]], k);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
             GetComponent<MeshFilter>().sharedMesh = mesh;
             GetComponent<MeshCollider>().sharedMesh = mesh;
             var mr = GetComponent<MeshRenderer>();
-            mr.sharedMaterials = new[]
-            {
-                LowPolyMaterials.Get(0xCDBB86),
-                LowPolyMaterials.Get(0x86B84E),
-                LowPolyMaterials.Get(0x79AD45),
-                LowPolyMaterials.Get(0x9C9C88),
-            };
+            mr.sharedMaterials = used.ConvertAll(k => LowPolyMaterials.Get(GroundColors[k])).ToArray();
             mr.receiveShadows = true;
         }
 
         static Vector3 P(float x, float z) => new Vector3(x, Height(x, z), z);
 
-        static void AddTri(List<Vector3> v, Vector3 a, Vector3 b, Vector3 c,
-            List<int> sand, List<int> grassA, List<int> grassB, List<int> rock)
+        // 모래, 풀 두 가지, 바위, 진흙 두 가지 (이랑과 고랑)
+        const int Sand = 0, GrassA = 1, GrassB = 2, Rock = 3, MudA = 4, MudB = 5;
+        static readonly uint[] GroundColors = { 0xCDBB86, 0x86B84E, 0x79AD45, 0x9C9C88, 0x7A5C3E, 0x6A4E34 };
+
+        static void AddTri(List<Vector3> v, Vector3 a, Vector3 b, Vector3 c, List<int>[] tris)
         {
             int start = v.Count;
             v.Add(a); v.Add(b); v.Add(c);
             float avgY = (a.y + b.y + c.y) / 3f;
             Vector3 mid = (a + b + c) / 3f;
-            List<int> target;
-            if (avgY < -0.2f) target = sand;
-            else if (avgY > 1f) target = rock;
-            else target = Hash(mid.x * 3f, mid.z * 3f) > 0.5f ? grassA : grassB;
+            int color;
+            if (HasRiver && avgY < -0.2f) color = Sand;
+            else if (InMud(mid.x, mid.z)) color = Mathf.Repeat(mid.z, 1f) < 0.5f ? MudA : MudB;   // 0.5m마다 번갈아 밭고랑처럼 보이게
+            else if (avgY > 1f) color = Rock;
+            else color = Hash(mid.x * 3f, mid.z * 3f) > 0.5f ? GrassA : GrassB;
+            var target = tris[color];
             target.Add(start); target.Add(start + 1); target.Add(start + 2);
         }
     }

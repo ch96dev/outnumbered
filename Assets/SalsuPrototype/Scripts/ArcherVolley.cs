@@ -20,6 +20,7 @@ namespace SalsuPrototype
             public Vector3 from, to;
             public float t;               // 0~1 진행. 음수면 아직 쏘기 전(지연)
             public Squad attacker, target;
+            public UnitStats weapon;      // 쏠 때의 능력치. 그사이 활을 놓고 돌격해도 화살 피해는 그대로다
             public bool carriesHit;       // 이 화살이 떨어질 때 피해를 준다 (일제 사격마다 한 발)
             public bool busy;
         }
@@ -34,6 +35,7 @@ namespace SalsuPrototype
                 var a = Take();
                 a.attacker = attacker;
                 a.target = target;
+                a.weapon = attacker.stats;
                 a.carriesHit = i == 0;
                 a.from = RandomMember(attacker) + Vector3.up * 0.55f;
                 a.to = RandomMember(target) + Vector3.up * 0.4f;
@@ -87,7 +89,7 @@ namespace SalsuPrototype
                 if (a.t >= 1f)
                 {
                     // 떨어졌다. 쏜 부대가 그사이 죽었어도 이미 쏜 화살은 맞는다. 대상이 끝났으면(전멸·휩쓸림) 피해 없음.
-                    if (a.carriesHit && a.attacker != null && a.target != null && a.target.IsAlive) a.target.TakeHit(a.attacker);
+                    if (a.carriesHit && a.attacker != null && a.target != null && a.target.IsAlive) a.target.TakeHit(a.attacker, a.weapon);
                     a.busy = false;
                     a.attacker = a.target = null;
                     a.tr.gameObject.SetActive(false);

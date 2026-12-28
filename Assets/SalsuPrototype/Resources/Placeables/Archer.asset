@@ -12,7 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7cd0f4c0d6dddce45b75f28aa50f7dce, type: 3}
   m_Name: Archer
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.PlaceableDef
-  displayName: "\uAD81\uBCD1"
   kind: 0
   cost: 20
   unitClass: 2

@@ -1,0 +1,39 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:Style src="StageHud.uss" />
+  <ui:Style src="StageSelect.uss" />
+  <ui:VisualElement name="select" class="hud select">
+    <ui:VisualElement class="select-top">
+      <ui:Label name="selectTitle" class="select-title" />
+      <ui:VisualElement class="corner-buttons">
+        <ui:Button name="archiveButton" class="hud-button menu-open-button" focusable="false" />
+        <ui:Button name="languageButton" class="hud-button menu-open-button" focusable="false" />
+        <ui:Button name="quitButton" class="hud-button menu-open-button" focusable="false" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <!-- 스테이지가 많아지면 아래로 굴려 본다 -->
+    <ui:ScrollView name="list" class="select-list" horizontal-scroller-visibility="Hidden">
+      <ui:VisualElement name="cards" class="select-cards" />
+    </ui:ScrollView>
+  </ui:VisualElement>
+
+  <!-- 전투 기록관: 선택 화면을 통째로 덮는다 -->
+  <ui:VisualElement name="archive" class="hud select archive hidden">
+    <ui:VisualElement class="select-top">
+      <ui:VisualElement class="archive-heading">
+        <ui:Label name="archiveTitle" class="select-title" />
+        <ui:Label name="archiveCount" class="archive-count" />
+      </ui:VisualElement>
+      <ui:VisualElement class="corner-buttons">
+        <ui:Button name="archiveCloseButton" class="hud-button menu-open-button" focusable="false" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <!-- 게임 각색 안내는 여기 한 번만. 전투마다 되풀이하지 않는다 -->
+    <ui:Label name="archiveNote" class="archive-note" />
+    <ui:VisualElement class="archive-columns">
+      <ui:ScrollView class="archive-list" horizontal-scroller-visibility="Hidden">
+        <ui:VisualElement name="archiveList" />
+      </ui:ScrollView>
+      <ui:ScrollView name="archiveDetail" class="panel archive-detail" horizontal-scroller-visibility="Hidden" />
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

@@ -8,6 +8,7 @@ namespace SalsuPrototype
     // 빈 씬에 빈 GameObject를 만들고 이 컴포넌트만 붙인 뒤 Play를 누르면
     // 지형, 강물, 격자, 병사, 카메라, 조명, UI가 전부 코드로 생성된다.
     //
+    // 게임을 켜면 스테이지 선택 화면(StageSelectScreen)이 먼저 나오고, 스테이지를 고르면 씬을 다시 불러 아래 흐름을 시작한다.
     // 흐름: 준비(Preparation) → 전투(Battle) → 승리(Victory) 또는 패배(Defeat)
     // 전투 중에 일어나는 스테이지 고유의 일(둑 붕괴, 복병 돌격 등)과 그 안내 문구는 StageGimmick이 맡는다.
     // 아군 전멸·방어선 돌파·시간 초과면 언제든 패배. 조건 수치는 StageDefinition의 DefeatRules.
@@ -15,7 +16,7 @@ namespace SalsuPrototype
     {
         public enum Phase { Preparation, Battle, Victory, Defeat }
 
-        [Tooltip("이 씬에서 할 스테이지. 지형·장식·구역·적 물결·금·패배 조건·역사 정보·병사 모델이 들어 있다. 비워 두면 살수대첩 기본값")]
+        [Tooltip("시험용: 에디터에서 선택 화면을 건너뛰고 바로 시작할 스테이지. 비워 두면 선택 화면부터 나온다. 빌드에서는 무시한다")]
         public StageDefinition stage;
 
         DefeatRules defeatRules => stage.defeat;
@@ -25,9 +26,13 @@ namespace SalsuPrototype
         public Phase phase { get; private set; } = Phase.Preparation;
         public DefeatReason defeatReason { get; private set; }
         public bool Reproduced { get; private set; }   // 역사를 재현하고 이겼다 (승리할 때 정한다)
+        public StarResult Stars { get; private set; }  // 이겼을 때의 별점 (승리할 때 정한다)
+        public StageProgress Progress { get; private set; }   // 이 스테이지에서 진 횟수와 연 역사 힌트
+        internal BattleTally Tally => tally;
+        public bool HintJustUnlocked { get; private set; }    // 이번 결과로 역사 힌트 버튼이 새로 생겼다
         public int CrossedSquads => crossedLine.Count;
         public float BattleTime => phase == Phase.Preparation ? 0f : (IsOver ? endTime : Time.time) - battleStart;
-        bool IsOver => phase == Phase.Victory || phase == Phase.Defeat;
+        internal bool IsOver => phase == Phase.Victory || phase == Phase.Defeat;
 
         // 기믹(StageGimmick)이 읽는 전투 상황
         internal RiverWater Water => water;
@@ -43,22 +48,31 @@ namespace SalsuPrototype
         ArcherVolley volley;
         PlacementLayout layout;
         PlacementController placement;
+        RtsCamera rtsCamera;
+        StageHud hud;
         Collider terrainCollider;
 
         readonly List<KeyValuePair<Squad, float>> departDelays = new List<KeyValuePair<Squad, float>>();   // 적 부대 → 출발까지 (초)
         readonly HashSet<Squad> crossedLine = new HashSet<Squad>();    // 방어선을 넘은 적 부대 (한 번 넘으면 계속 센다)
         float battleStart, endTime;
-        int alliesTotal;   // 전투를 시작할 때의 아군 부대 수
-        string resultMessage = "";
+        int alliesTotal;      // 전투를 시작할 때의 아군 부대 수
+        BattleTally tally;    // 역사 재현 판정에 쓰는 집계 (HistoryRules)
+        readonly HashSet<Squad> stakedCavalry = new HashSet<Squad>();   // 말뚝에 걸린 적 기병 부대
+        int allySoldiers;     // 전투를 시작할 때의 아군 병사 모델 수
 
         void Start()
         {
+            if (chosen != null) stage = chosen;
+            else if (selecting || !Application.isEditor) stage = null;
+            selecting = false;
             if (stage == null)
             {
-                Debug.LogWarning("[StageDirector] 스테이지가 비어 있어 살수대첩 기본값을 씁니다.");
-                stage = StageDefinition.CreateSalsu();
+                StageSelectScreen.Create();
+                enabled = false;   // 스테이지가 없으니 진행할 것도 없다
+                return;
             }
             stage.Activate();   // 월드를 만들기 전에 지형·구역·수치를 정한다
+            Progress = StageProgress.Load(stage.name);
             Squad.RiverClosed = false;   // 홍수 중에 다시 시작했을 때 남은 값을 지운다
             gimmick = StageGimmick.Create(this, stage);
 
@@ -69,32 +83,96 @@ namespace SalsuPrototype
 
             placement = new GameObject("Placement", typeof(PlacementController)).GetComponent<PlacementController>();
             placement.UseStage(stage);
-            placement.Init(layout, dam, water, terrainCollider, CreateModel, IsPointerOverUI);
+            hud = StageHud.Create(this, placement);
+            placement.Init(layout, dam, water, terrainCollider, CreateModel, hud.IsPointerOver);
+            ShowHintCells();
 
             // 지난번에 전투를 시작한 배치가 있으면 그대로 놓고 시작한다. "처음부터 배치"를 골랐으면 빈 맵.
             var record = startEmpty ? null : PlacementRecord.Load(stage.name);
             startEmpty = false;
             if (record != null) placement.Restore(record);
+
+            // 상황 브리핑은 스테이지에 들어올 때 한 번만. 재도전할 때는 건너뛴다 (GDD [확정]).
+            if (!retrying) hud.OpenBriefing();
+            retrying = false;
         }
+
+        // ---------- 스테이지 고르기 ----------
+
+        static StageDefinition chosen;   // 선택 화면이나 "다음 스테이지"로 고른 스테이지. 재도전하는 동안에도 남는다
+        static bool selecting;           // 다음에 씬을 불러올 때 선택 화면을 띄울지
+
+        // 스테이지에 들어간다. 지난번 배치가 있으면 그대로 놓고, 브리핑부터 보여 준다.
+        public static void EnterStage(StageDefinition next)
+        {
+            chosen = next;
+            Reload(false, false);
+        }
+
+        // 선택 화면으로 나간다. 전투 중에 나가도 패배로 세지 않는다.
+        public static void OpenStageSelect()
+        {
+            chosen = null;
+            selecting = true;
+            Reload(false, false);
+        }
+
+        // 이겼을 때 갈 수 있는 다음 스테이지. 졌거나 마지막 스테이지면 null.
+        internal StageDefinition NextStage => phase == Phase.Victory ? StageCatalog.Next(stage) : null;
 
         // ---------- 재도전 (GDD [확정]) ----------
 
         static bool startEmpty;   // 다음에 씬을 불러올 때 빈 맵으로 시작할지
+        static bool retrying;     // 다음에 씬을 불러오는 것이 재도전인지
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStart() => startEmpty = false;
+        static void ResetStart()
+        {
+            startEmpty = retrying = selecting = false;
+            chosen = null;
+        }
 
         // "배치 고쳐서 다시", "배치로 돌아가기": 방금 전투를 시작한 배치 그대로 준비 단계로. 패배로 세지 않는다.
-        public void RetryWithPlacement() => Reload(false);
+        public void RetryWithPlacement() => Reload(false, true);
 
         // "처음부터 배치": 빈 맵. 저장한 배치는 다음 전투를 시작할 때까지 남아 있다.
-        public void RetryFromEmpty() => Reload(true);
+        public void RetryFromEmpty() => Reload(true, true);
 
-        static void Reload(bool empty)
+        static void Reload(bool empty, bool retry)
         {
             startEmpty = empty;
+            retrying = retry;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
+
+        // ---------- 역사 힌트 ----------
+
+        internal void OpenNextHint()
+        {
+            Progress.OpenNextHint(stage.name);
+            ShowHintCells();
+        }
+
+        // 해법 힌트를 이미 연 스테이지면 기믹 장치 자리를 강조한다. 그 전에는 알려 주지 않는다.
+        void ShowHintCells()
+        {
+            if (Progress.hintStep >= StageProgress.HintCount) layout.ShowHintCells(stage.hintCells);
+        }
+
+        // ---------- 멈춤 (브리핑, 메뉴) ----------
+
+        // 브리핑이나 메뉴가 떠 있는 동안. 카메라, 배치, 전술 명령을 모두 받지 않고, 전투 중이면 시간도 멈춘다 (GDD [확정]).
+        public bool Halted { get; private set; }
+
+        internal void SetHalted(bool halted)
+        {
+            Halted = halted;
+            placement.Halted = halted;
+            rtsCamera.locked = halted;
+            Time.timeScale = halted && phase != Phase.Preparation ? 0f : 1f;
+        }
+
+        void OnDestroy() => Time.timeScale = 1f;   // 멈춘 채로 씬을 다시 불러와도 다음 판은 움직이게
 
         // ---------- 월드 생성 ----------
 
@@ -112,9 +190,9 @@ namespace SalsuPrototype
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = sky;
             cam.fieldOfView = 40f;
-            var rts = cam.GetComponent<RtsCamera>();
-            if (rts == null) rts = cam.gameObject.AddComponent<RtsCamera>();
-            rts.UseView(stage.view);
+            rtsCamera = cam.GetComponent<RtsCamera>();
+            if (rtsCamera == null) rtsCamera = cam.gameObject.AddComponent<RtsCamera>();
+            rtsCamera.UseView(stage.view);
 
             var sun = RenderSettings.sun;
             if (sun == null)
@@ -152,14 +230,18 @@ namespace SalsuPrototype
             terrainGo.transform.SetParent(world, false);
             terrainCollider = terrainGo.GetComponent<MeshCollider>();
 
-            var waterGo = new GameObject("River", typeof(RiverWater));
-            waterGo.transform.SetParent(world, false);
-            water = waterGo.GetComponent<RiverWater>();
-            water.flood = stage.flood;
+            // 강이 없는 스테이지에는 강물도 둑도 없다 (water와 dam은 null).
+            if (stage.terrain.hasRiver)
+            {
+                var waterGo = new GameObject("River", typeof(RiverWater));
+                waterGo.transform.SetParent(world, false);
+                water = waterGo.GetComponent<RiverWater>();
+                water.flood = stage.flood;
 
-            var damGo = new GameObject("Dam", typeof(Dam));
-            damGo.transform.SetParent(world, false);
-            dam = damGo.GetComponent<Dam>();
+                var damGo = new GameObject("Dam", typeof(Dam));
+                damGo.transform.SetParent(world, false);
+                dam = damGo.GetComponent<Dam>();
+            }
 
             // 배치 방식: 혼합 (GDD [확정]). 둑 위치는 재료를 강에 이어 놓은 줄로 정해진다.
             var layoutGo = new GameObject("PlacementLayout", typeof(PlacementLayout));
@@ -228,10 +310,20 @@ namespace SalsuPrototype
             if (defeatRules.protect == ProtectType.DefenseLine) squad.marchZ = defeatRules.lineZ;   // 공격할 아군이 안 보이면 방어선으로
             departDelays.Add(new KeyValuePair<Squad, float>(squad, wave.departDelay));
             EnemyTotal += squad.members.Count;
+            tally.enemySoldiers = EnemyTotal;
+            if (wave.unitClass == UnitClass.Cavalry)
+            {
+                tally.cavalrySquads++;
+                squad.OnStaked = s => { if (stakedCavalry.Add(s)) tally.stakedCavalry++; };
+            }
+            squad.OnCasualties = (s, count) => { if (InMudOrStakes(s.position)) tally.lostInMudOrStakes += count; };
             AllSquads.Add(squad);
             squad.floorY = stage.terrain.wadingY;   // 물속에서 병사 모델이 너무 깊이 잠기지 않게
             return squad;
         }
+
+        static bool InMudOrStakes(Vector3 p) =>
+            CombatRules.TerrainAt(p.x, p.z) == BattleTerrain.Mud || StructureMap.TypeAt(StructureMap.CellOf(p)) == StructureType.Stakes;
 
         // ---------- 진행 ----------
 
@@ -262,6 +354,7 @@ namespace SalsuPrototype
             foreach (var kv in departDelays) if (kv.Key != null) kv.Key.departAt = Time.time + kv.Value;
             battleStart = Time.time;
             alliesTotal = AllSquads.FindAll(s => s.team == Team.Ally).Count;
+            allySoldiers = Living(Team.Ally);
             phase = Phase.Battle;
             gimmick?.Begin();
         }
@@ -272,10 +365,14 @@ namespace SalsuPrototype
             if (CanUseCommand) gimmick.Use();
         }
 
-        bool CanUseCommand => phase == Phase.Battle && gimmick != null && gimmick.CanUse;
+        // 화면(StageHud)이 읽는 값
+        internal string CommandName => gimmick != null ? gimmick.command.DisplayName : "";
+        internal string ScoreText => gimmick != null ? gimmick.Score : GameText.Get("score.enemies", LivingEnemies(), EnemyTotal);
+        internal bool CanUseCommand => phase == Phase.Battle && gimmick != null && gimmick.CanUse;
 
         void Update()
         {
+            if (Halted) return;
             if (phase == Phase.Preparation)
             {
                 if (InputCompat.KeyDown(KeyCode.Return)) StartBattle();
@@ -292,15 +389,17 @@ namespace SalsuPrototype
         }
 
         // 아직 멀쩡한(죽지도 휩쓸리지도 않은) 적 병사 수
-        internal int LivingEnemies()
+        internal int LivingEnemies() => Living(Team.Enemy);
+
+        int Living(Team team)
         {
             int n = 0;
-            foreach (var s in Enemies) if (s != null && s.IsAlive) n += s.members.Count;
+            foreach (var s in AllSquads) if (s != null && s.team == team && s.IsAlive) n += s.members.Count;
             return n;
         }
 
         // 승패를 정한다. 적이 모두 끝났으면 승리, 아니면 패배 조건(DefeatRules)을 본다.
-        // 이겼으면 역사 재현(HistoryRules)인지도 따로 정한다. 승패에는 영향이 없다.
+        // 이겼으면 별점(StarRules)과 역사 재현(HistoryRules)을 따로 정한다. 승패에는 영향이 없다.
         void JudgeOutcome()
         {
             if (defeatRules.protect == ProtectType.DefenseLine)
@@ -312,27 +411,37 @@ namespace SalsuPrototype
                 // 남은 적이 없으면 지지 않는다. 휩쓸린 적이 모두 떠내려가고 돌격하던 복병이 강가에 닿으면 승리.
                 if (Enemies.TrueForAll(EnemySquadDone) && Ambushers.TrueForAll(s => s == null || s.state != SquadState.Charging))
                 {
-                    Reproduced = history.IsReproduced(gimmick != null ? gimmick.LostEnemies : 0, EnemyTotal);
-                    EndBattle(Phase.Victory, "승리! 적을 모두 물리쳤어요.");
+                    tally.lostToFlood = gimmick != null ? gimmick.LostToFlood : 0;
+                    Reproduced = history.IsReproduced(tally);
+                    Stars = stage.stars.Judge(allySoldiers, Living(Team.Ally), placement.Remaining);
+                    EndBattle(Phase.Victory);
                 }
                 return;
             }
 
             int alive = AllSquads.FindAll(s => s != null && s.team == Team.Ally && s.IsAlive).Count;
             defeatReason = defeatRules.Judge(alive, alliesTotal, crossedLine.Count, BattleTime);
-            if (defeatReason != DefeatReason.None) EndBattle(Phase.Defeat, "패배. " + defeatRules.Describe(defeatReason));
+            if (defeatReason != DefeatReason.None) EndBattle(Phase.Defeat);
         }
 
-        void EndBattle(Phase result, string text)
+        void EndBattle(Phase result)
         {
             endTime = Time.time;
             phase = result;
-            resultMessage = text;
+            HintJustUnlocked = Progress.RecordResult(stage.name, result == Phase.Victory, Reproduced, Stars.Count);
         }
 
         // 전투 화면 아래의 안내 문구
-        string BattleMessage() => IsOver ? resultMessage
-            : (gimmick != null ? gimmick.Message : "적이 무리를 지어 차례로 몰려와요.") + NextWaveStatus() + gimmick?.Status;
+        internal string BattleMessage()
+        {
+            if (phase == Phase.Victory) return GameText.Get("result.victoryMessage");
+            if (phase == Phase.Defeat) return GameText.Get("result.defeatMessage", defeatRules.Describe(defeatReason));
+            string text = gimmick != null ? gimmick.Message : GameText.Get("battle.default");
+            string wave = NextWaveStatus(), status = gimmick != null ? gimmick.Status : "";
+            if (wave.Length > 0) text += "  · " + wave;
+            if (status.Length > 0) text += "  · " + status;
+            return text;
+        }
 
         // 다음 물결이 출발할 때까지 남은 시간 안내
         string NextWaveStatus()
@@ -340,128 +449,11 @@ namespace SalsuPrototype
             float next = float.PositiveInfinity;
             foreach (var kv in departDelays)
                 if (kv.Key != null && kv.Key.IsAlive && !kv.Key.Departed) next = Mathf.Min(next, kv.Key.departAt);
-            return float.IsPositiveInfinity(next) ? "" : $"  · 다음 무리가 {Mathf.CeilToInt(next - Time.time)}초 뒤 건너편에서 출발해요.";
+            return float.IsPositiveInfinity(next) ? "" : GameText.Get("battle.nextWave", Mathf.CeilToInt(next - Time.time));
         }
 
         static bool EnemySquadDone(Squad s) =>
             s == null || s.state == SquadState.Dead
             || (s.state == SquadState.Swept && s.members.TrueForAll(m => m == null));
-
-        // ---------- 프로토타입 UI (IMGUI) ----------
-        // 정식 UI는 나중에 UI Toolkit이나 uGUI로 교체하세요.
-
-        const float BottomUiHeight = 190f;
-        const float TopUiHeight = 70f;
-
-        // 화면 아래·위 UI 영역에서는 격자 클릭을 막는다. (마우스 좌표는 왼쪽 아래가 원점)
-        bool IsPointerOverUI(Vector2 mouse) => mouse.y < BottomUiHeight || mouse.y > Screen.height - TopUiHeight;
-
-        GUIStyle box, label, wrapped, right, center, button, selected, big;
-
-        void OnGUI()
-        {
-            if (box == null)
-            {
-                box = new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(14, 14, 10, 10), wordWrap = true };
-                label = new GUIStyle(GUI.skin.label) { fontSize = 18 };
-                wrapped = new GUIStyle(label) { wordWrap = true };
-                right = new GUIStyle(label) { alignment = TextAnchor.UpperRight };
-                center = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
-                button = new GUIStyle(GUI.skin.button) { fontSize = 18 };
-                selected = new GUIStyle(button) { fontStyle = FontStyle.Bold };
-                selected.normal.textColor = selected.hover.textColor = new Color(1f, 0.85f, 0.3f);
-                big = new GUIStyle(GUI.skin.label) { fontSize = 40, alignment = TextAnchor.MiddleCenter };
-            }
-
-            GUI.Label(new Rect(16, 12, 600, 30), $"스테이지 {stage.stageNumber} · " + (Reproduced ? $"{history.battleName} ({history.year})" : "???"), label);
-            GUI.Label(new Rect(16, 40, 900, 26), "오른쪽 드래그: 회전 · 휠: 확대 · WASD: 이동", label);
-
-            if (phase == Phase.Preparation) DrawPreparationUI();
-            else DrawBattleUI();
-        }
-
-        void DrawPreparationUI()
-        {
-            string goal = $"상한 시간 {DefeatRules.FormatTime(defeatRules.timeLimit)}";
-            if (defeatRules.protect == ProtectType.DefenseLine) goal = $"적 {defeatRules.lineSquads}부대가 노란 방어선을 넘으면 패배 · " + goal;
-            GUI.Label(new Rect(Screen.width - 520, 40, 504, 26), goal, right);
-            GUI.Label(new Rect(Screen.width - 260, 12, 244, 30), $"금 {placement.Remaining} / {placement.gold}", right);
-
-            string hint = string.IsNullOrEmpty(placement.Hint)
-                ? $"숫자키(1~{Mathf.Min(placement.catalog.Count, 9)})로 고르고 좌클릭(드래그)으로 배치하세요. 배치한 자리를 누르면 취소, 거기서 드래그하면 지우기. R: 방향 · F: 폭"
-                : placement.Hint;
-            GUI.Box(new Rect(16, Screen.height - 160, Screen.width - 32, 56), hint, box);
-
-            bool hasDefault = stage.defaultLayout.Length > 0;
-            int count = placement.catalog.Count + (hasDefault ? 3 : 2);
-            float gap = 8f, w = (Screen.width - 32f - gap * (count - 1)) / count, y = Screen.height - 92f, h = 64f;
-            float x = 16f;
-
-            for (int i = 0; i < placement.catalog.Count; i++)
-            {
-                var def = placement.catalog[i];
-                var style = i == placement.SelectedIndex ? selected : button;
-                if (GUI.Button(new Rect(x, y, w, h), $"{i + 1}. {def.displayName}\n금 {def.cost}", style)) placement.Select(i);
-                x += w + gap;
-            }
-            if (hasDefault)
-            {
-                if (GUI.Button(new Rect(x, y, w, h), "기본 배치", button)) placement.ApplyDefaultLayout();
-                x += w + gap;
-            }
-            if (GUI.Button(new Rect(x, y, w, h), "모두 지우기", button)) placement.ClearAll();
-            x += w + gap;
-            if (GUI.Button(new Rect(x, y, w, h), "전투 시작\n(Enter)", selected)) StartBattle();
-        }
-
-        void DrawBattleUI()
-        {
-            string goal = $"남은 시간 {DefeatRules.FormatTime(defeatRules.timeLimit - BattleTime)}";
-            if (defeatRules.protect == ProtectType.DefenseLine) goal = $"방어선을 넘은 적 {crossedLine.Count} / {defeatRules.lineSquads}부대 · " + goal;
-            GUI.Label(new Rect(Screen.width - 520, 40, 504, 26), goal, right);
-            GUI.Label(new Rect(Screen.width - 260, 12, 244, 30), gimmick != null ? gimmick.Score : $"남은 적 {LivingEnemies()} / {EnemyTotal}", right);
-            GUI.Box(new Rect(16, Screen.height - 150, Screen.width - 32, 60), BattleMessage(), box);
-
-            float bw = 260, by = Screen.height - 76;
-            if (CanUseCommand && GUI.Button(new Rect(Screen.width * 0.5f - bw - 8, by, bw, 56), gimmick.command.displayName + " (Space)", selected)) UseCommand();
-            // 일시정지 메뉴(M3)가 생기면 그 안으로 옮긴다. 결과 화면에는 다시 하기 버튼이 따로 있다.
-            if (!IsOver && GUI.Button(new Rect(Screen.width * 0.5f + 8, by, bw, 56), "배치로 돌아가기", button)) RetryWithPlacement();
-
-            if (phase == Phase.Victory) DrawVictory();
-            if (phase == Phase.Defeat)
-            {
-                float pw = 520f, ph = 210f, px = (Screen.width - pw) * 0.5f, py = Screen.height * 0.2f;
-                GUI.Box(new Rect(px, py, pw, ph), "", box);
-                GUI.Label(new Rect(px, py + 14, pw, 60), "패배", big);
-                GUI.Label(new Rect(px, py + 80, pw, 34), defeatRules.Describe(defeatReason), center);
-                DrawRetryButtons(px, py + 134, pw);
-            }
-        }
-
-        // 결과 화면의 다시 하기 버튼. 이겼든 졌든 같다. "배치 고쳐서 다시"가 기본 버튼 (GDD [확정]).
-        void DrawRetryButtons(float px, float y, float pw)
-        {
-            const float w = 230f, gap = 12f;
-            float x = px + (pw - w * 2f - gap) * 0.5f;
-            if (GUI.Button(new Rect(x, y, w, 56), "배치 고쳐서 다시", selected)) RetryWithPlacement();
-            if (GUI.Button(new Rect(x + w + gap, y, w, 56), "처음부터 배치", button)) RetryFromEmpty();
-        }
-
-        // 역사를 재현하고 이겼을 때만 전투 이름을 공개하고 실제 역사와 비교한다. 아니면 이름은 "???"로 남는다 (GDD [확정]).
-        void DrawVictory()
-        {
-            float pw = Mathf.Min(860f, Screen.width - 32f), ph = Reproduced ? 206f + history.lines.Length * 58f : 210f;
-            float px = (Screen.width - pw) * 0.5f, py = Screen.height * 0.2f;
-            GUI.Box(new Rect(px, py, pw, ph), "", box);
-            GUI.Label(new Rect(px, py + 14, pw, 60), "승리  ★★★", big);
-            GUI.Label(new Rect(px, py + 78, pw, 34), Reproduced
-                ? $"이 전투는 {history.battleName}({history.year})이었습니다."
-                : "이 전투의 이름은 아직 \"???\"입니다.", center);
-            DrawRetryButtons(px, py + ph - 76f, pw);
-            if (!Reproduced) return;
-            for (int i = 0; i < history.lines.Length; i++)
-                GUI.Label(new Rect(px + 24, py + 120 + i * 58f, pw - 48, 54),
-                    $"[{HistoryRules.LabelText(history.lines[i].label)}] {history.lines[i].text}", wrapped);
-        }
     }
 }

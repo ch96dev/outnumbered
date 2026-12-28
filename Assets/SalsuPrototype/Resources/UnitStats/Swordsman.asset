@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Swordsman
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.UnitStats
   unitClass: 1
-  displayName: "\uAC80\uBCD1"
   maxHealth: 110
   attack: 10
   range: 0.8
   attackInterval: 1
   moveSpeed: 0.8
   hidesInForest: 1
+  reachesOverPalisade: 0

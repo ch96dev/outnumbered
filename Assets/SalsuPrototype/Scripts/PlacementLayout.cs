@@ -63,7 +63,7 @@ namespace SalsuPrototype
             System.Array.IndexOf(ColumnOptions, columns) >= 0 ? columns : DefaultColumns;
 
         public static string WidthName(int columns) =>
-            columns == 6 ? "넓게(6열)" : columns == 2 ? "좁게(2열)" : "기본(3열)";
+            GameText.Get("width." + columns);
     }
 
     // 배치 방식: 혼합 (GDD [확정], 2026-11-28).
@@ -84,13 +84,17 @@ namespace SalsuPrototype
         const float HoverLift = 0.04f;
         const float CellInset = 0.03f;
 
+        // 반투명 면끼리 그리는 순서. 구역·격자(0) 위에 힌트 칸, 마우스 강조, 부대 화살표를 차례로 그려야 색이 옅어지지 않는다.
+        const int HintOrder = 1, HoverOrder = 2;
+        public const int ArrowOrder = 3;
+
         PlacementZoneMap zones;
         CellZone[,] tiles;   // 부대 구역 (0.5m 타일)
         float tile;
         Vector2 tileOrigin;
         readonly Dictionary<int, List<Vector2Int>> riverColumns = new Dictionary<int, List<Vector2Int>>();
 
-        GameObject groundOverlay, riverOverlay, landOverlay;
+        GameObject groundOverlay, riverOverlay, landOverlay, hintOverlay;
         bool visible, riverGrid, landGrid;
         MeshFilter hoverFilter;
         MeshRenderer hoverRenderer;
@@ -102,21 +106,9 @@ namespace SalsuPrototype
         public static float SnapYaw(float yaw) => Mathf.Repeat(Mathf.Round(yaw / DirectionStep) * DirectionStep, 360f);
 
         // 화면 안내용 방향 이름. 월드 규약: 강과 적은 -z(180), 하류는 +x(90), 상류는 -x(270).
-        public static string DirectionName(float yaw)
-        {
-            switch (Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)))
-            {
-                case 180: return "강 쪽";
-                case 90: return "하류 쪽";
-                case 270: return "상류 쪽";
-                case 0: return "뒤쪽";
-            }
-            // 비스듬한 방향: 앞뒤 성분과 좌우 성분을 합쳐 부른다.
-            float rad = yaw * Mathf.Deg2Rad;
-            string frontBack = Mathf.Cos(rad) < 0f ? "강 쪽" : "뒤쪽";
-            string side = Mathf.Sin(rad) > 0f ? "하류" : "상류";
-            return $"{frontBack}·{side} 비스듬히";
-        }
+        // 강이 없는 스테이지는 적을 바라볼 때를 기준으로 왼쪽(+x), 오른쪽(-x)이라고 한다.
+        public static string DirectionName(float yaw) =>
+            GameText.Get((LowPolyTerrain.HasRiver ? "facing." : "facingField.") + Mathf.RoundToInt(SnapYaw(yaw)));
 
         public void Build(PlacementZoneMap zoneMap)
         {
@@ -293,7 +285,11 @@ namespace SalsuPrototype
         }
 
         // 화면에 보이는 배치 면의 높이: 지형 위에 덮은 구역·격자. 강에서는 물 위 최소 높이.
-        static float VisibleSurfaceY(float x, float z) => Mathf.Max(LowPolyTerrain.SurfaceHeight(x, z), RiverDrapeMin) + DrapeOffset;
+        static float VisibleSurfaceY(float x, float z)
+        {
+            float h = LowPolyTerrain.SurfaceHeight(x, z);
+            return (LowPolyTerrain.HasRiver ? Mathf.Max(h, RiverDrapeMin) : h) + DrapeOffset;
+        }
 
         // 마우스 광선이 지형에 닿은 점을 화면에 보이는 면 위의 점으로 옮긴다.
         // 강 칸 격자는 물 위에 그리는데 광선은 강바닥까지 내려가서 닿는다. 그대로 쓰면 깊이만큼
@@ -425,6 +421,7 @@ namespace SalsuPrototype
             hoverRenderer = go.AddComponent<MeshRenderer>();
             hoverRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             hoverRenderer.receiveShadows = false;
+            hoverRenderer.sortingOrder = HoverOrder;
             hoverOk = LowPolyMaterials.GetTransparent(0xFFFFFF, 0.55f);
             hoverBad = LowPolyMaterials.GetTransparent(0xE24B4A, 0.55f);
             go.SetActive(false);
@@ -506,11 +503,27 @@ namespace SalsuPrototype
             ApplyVisibility();
         }
 
+        // 역사 힌트 ③을 연 뒤에 기믹 장치 자리를 금색으로 강조한다 (GDD [확정] 기믹 자리 표시). 준비 단계에는 고른 항목과 상관없이 보인다.
+        public void ShowHintCells(IEnumerable<Vector2> points)
+        {
+            if (hintOverlay != null) return;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            foreach (var p in points)
+                if (TrySnap(new Vector3(p.x, 0f, p.y), true, out var slot) && slot.zone != CellZone.None)
+                    AppendGroundRect(Rect(slot), slot.zone, OverlayLift + 0.02f, CellInset, verts, tris);
+            if (verts.Count == 0) return;
+            hintOverlay = MakeOverlay("HintCells", verts, new[] { tris }, LowPolyMaterials.GetTransparent(0xFFA800, 0.85f));
+            hintOverlay.GetComponent<MeshRenderer>().sortingOrder = HintOrder;
+            ApplyVisibility();
+        }
+
         void ApplyVisibility()
         {
             if (groundOverlay != null) groundOverlay.SetActive(visible);
             if (riverOverlay != null) riverOverlay.SetActive(visible && riverGrid);
             if (landOverlay != null) landOverlay.SetActive(visible && landGrid);
+            if (hintOverlay != null) hintOverlay.SetActive(visible);
         }
     }
 }

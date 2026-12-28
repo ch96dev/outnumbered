@@ -109,6 +109,8 @@ namespace SalsuPrototype
         public Vector2 HalfExtents => SquadFormation.HalfExtents(members.Count, columns);
 
         public System.Action<ToonUnit> OnMemberSweptAway;
+        public System.Action<Squad, int> OnCasualties;   // 병사가 쓰러질 때 (부대, 쓰러진 수). 역사 재현 판정에 쓴다
+        public System.Action<Squad> OnStaked;            // 말뚝에 걸려 피해를 받을 때
         // 원거리 부대가 공격 주기마다 부른다 (쏜 부대, 대상). 피해는 받은 쪽이 화살이 닿을 때 TakeHit으로 준다.
         // 비어 있으면 바로 피해를 준다.
         public System.Action<Squad, Squad> OnRangedAttack;
@@ -166,6 +168,17 @@ namespace SalsuPrototype
             state = SquadState.Charging;
         }
 
+        // 궁병 돌격: 활을 놓고 손무기를 들어 가장 가까운 적에게 달려든다. 자리를 지키지 않고 전투가 끝날 때까지 싸우며, 다시 활을 들지 않는다.
+        public void ChargeWithHandWeapons(UnitStats handWeapons)
+        {
+            if (!IsAlive || !IsRanged) return;
+            stats = handWeapons;
+            OnRangedAttack = null;
+            aggressive = true;
+            LoseTarget();   // 쏘던 대상을 놓고 바로 가장 가까운 적을 찾는다
+            foreach (var m in members) if (m != null) m.DropBow();
+        }
+
         // 홍수에 휩쓸린다. 부대는 끝나고, 병사 모델은 각자 떠내려간다(연출).
         public void Sweep()
         {
@@ -179,14 +192,15 @@ namespace SalsuPrototype
 
         // ---------- 전투 ----------
 
-        // attacker에게 한 번 맞는다. 피해(상성·방향·지형 보정)를 계산해 적용한다.
-        public void TakeHit(Squad attacker)
+        // attacker에게 한 번 맞는다. 피해(상성·방향·지형 보정)를 계산해 적용한다. weapon은 화살을 쏠 때의 능력치 (없으면 지금 능력치).
+        public void TakeHit(Squad attacker, UnitStats weapon = null)
         {
             if (!IsAlive) return;
             var rules = CombatRules.Current;
+            if (weapon == null) weapon = attacker.stats;
             var angle = rules.AngleOf(attacker.position, position, yaw);
-            float damage = attacker.stats.attack * rules.DamageMultiplier(attacker.stats.unitClass, stats.unitClass, angle,
-                CombatRules.TerrainAt(attacker.position.x, attacker.position.z), CombatRules.TerrainAt(position.x, position.z));
+            float damage = weapon.attack * rules.DamageMultiplier(weapon.unitClass, stats.unitClass, angle,
+                CombatRules.TerrainAt(attacker.position.x, attacker.position.z), CombatRules.TerrainAt(position.x, position.z), !weapon.handWeapons);
 
             health -= damage;
             UpdateCasualties();
@@ -215,6 +229,7 @@ namespace SalsuPrototype
         {
             int alive = health <= 0f ? 0 : Mathf.CeilToInt(health / stats.maxHealth * initialCount);
             if (alive >= members.Count) return;
+            OnCasualties?.Invoke(this, members.Count - alive);
             while (members.Count > alive)
             {
                 var m = members[members.Count - 1];
@@ -569,7 +584,9 @@ namespace SalsuPrototype
             lastCell = cell;
             if (state != SquadState.Approach && state != SquadState.Charging && state != SquadState.Advancing && state != SquadState.March) return;
             float damage = StructureMap.ChargeDamage(cell, stats.unitClass);
-            if (damage > 0f) TakeStructureDamage(damage);
+            if (damage <= 0f) return;
+            OnStaked?.Invoke(this);
+            TakeStructureDamage(damage);
         }
 
         // point 쪽으로 몸을 돌린다 (진형도 같이 돈다).

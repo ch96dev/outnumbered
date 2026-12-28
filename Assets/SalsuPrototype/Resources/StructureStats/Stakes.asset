@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Stakes
   m_EditorClassIdentifier: Assembly-CSharp::SalsuPrototype.StructureStats
   type: 2
-  displayName: "\uB9D0\uB69D"
   minCells: 1
   blocksMovement: 0
   healthPerCell: 0

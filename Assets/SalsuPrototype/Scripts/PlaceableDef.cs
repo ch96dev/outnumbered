@@ -19,8 +19,6 @@ namespace SalsuPrototype
         // 살수대첩에서 쓰는 항목. 화면 버튼 순서와 같다.
         public static readonly string[] DefaultNames = { "Archer", "Spearman", "Earth", "Wood", "Stone", "Dig" };
 
-        [Tooltip("화면 버튼에 쓰는 이름")]
-        public string displayName;
         public PlaceableKind kind;
         [Tooltip("한 부대 또는 한 칸의 비용 (금)")]
         public int cost;
@@ -34,6 +32,9 @@ namespace SalsuPrototype
         public Color32 color = new Color32(255, 255, 255, 255);
         [Tooltip("강을 가로질러 이으면 둑이 되는 재료인지 ([제안] 흙·나무·돌 모두)")]
         public bool buildsDam;
+
+        // 화면에 쓰는 이름. 부대는 병종 이름, 나머지는 재료·파기 이름
+        public string DisplayName => GameText.Get(IsSquad ? "unit." + unitClass : "item." + kind);
 
         public bool IsSquad => kind == PlaceableKind.Squad;
         // 격자 칸에 놓는 항목 (재료와 파기)
@@ -58,32 +59,30 @@ namespace SalsuPrototype
         {
             switch (assetName)
             {
-                case "Archer": return Squad(assetName, "궁병", 20, UnitClass.Archer);
-                case "Spearman": return Squad(assetName, "창병", 15, UnitClass.Spearman);
-                case "Earth": return Cell(assetName, "흙", 5, PlaceableKind.Earth, new Color32(0x7B, 0x5B, 0x3A, 255), true);
-                case "Wood": return Cell(assetName, "나무", 6, PlaceableKind.Wood, new Color32(0xB0, 0x88, 0x50, 255), true);
-                case "Stone": return Cell(assetName, "돌", 8, PlaceableKind.Stone, new Color32(0x9C, 0x9C, 0x88, 255), true);
-                case "Dig": return Cell(assetName, "파기", 3, PlaceableKind.Dig, new Color32(0x6B, 0x50, 0x38, 255), false);
+                case "Archer": return Squad(assetName, 20, UnitClass.Archer);
+                case "Spearman": return Squad(assetName, 15, UnitClass.Spearman);
+                case "Earth": return Cell(assetName, 5, PlaceableKind.Earth, new Color32(0x7B, 0x5B, 0x3A, 255), true);
+                case "Wood": return Cell(assetName, 6, PlaceableKind.Wood, new Color32(0xB0, 0x88, 0x50, 255), true);
+                case "Stone": return Cell(assetName, 8, PlaceableKind.Stone, new Color32(0x9C, 0x9C, 0x88, 255), true);
+                case "Dig": return Cell(assetName, 3, PlaceableKind.Dig, new Color32(0x6B, 0x50, 0x38, 255), false);
                 default: throw new ArgumentException($"기본값이 없는 배치 항목: {assetName}");
             }
         }
 
-        static PlaceableDef Squad(string assetName, string displayName, int cost, UnitClass unitClass)
+        static PlaceableDef Squad(string assetName, int cost, UnitClass unitClass)
         {
             var d = CreateInstance<PlaceableDef>();
             d.name = assetName;
-            d.displayName = displayName;
             d.kind = PlaceableKind.Squad;
             d.cost = cost;
             d.unitClass = unitClass;
             return d;
         }
 
-        static PlaceableDef Cell(string assetName, string displayName, int cost, PlaceableKind kind, Color32 color, bool buildsDam)
+        static PlaceableDef Cell(string assetName, int cost, PlaceableKind kind, Color32 color, bool buildsDam)
         {
             var d = CreateInstance<PlaceableDef>();
             d.name = assetName;
-            d.displayName = displayName;
             d.kind = kind;
             d.cost = cost;
             d.color = color;
